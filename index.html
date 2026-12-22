@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aurora ASCII</title>
+  <title>Aurora Dots</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -11,7 +11,7 @@
       padding: 0;
       width: 100%;
       height: 100%;
-      background: #010204;
+      background: #010205;
       overflow: hidden;
     }
     canvas {
@@ -33,37 +33,6 @@
       throw new Error("WebGL2 no disponible");
     }
 
-    // 1. Creamos un atlas de textura con la rampa de caracteres del video: " .:!lriYftVXZB8@"
-    const GLOW_RAMP = " .:!lriYftVXZB8@";
-    function createGlyphAtlas(chars) {
-      const cellW = 32;
-      const cellH = 40;
-      const atlas = document.createElement("canvas");
-      atlas.width = cellW * chars.length;
-      atlas.height = cellH;
-      const ctx = atlas.getContext("2d");
-
-      ctx.fillStyle = "#000000";
-      ctx.fillRect(0, 0, atlas.width, atlas.height);
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "700 31px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-
-      for (let i = 0; i < chars.length; i++) {
-        ctx.fillText(chars[i], i * cellW + cellW / 2, cellH / 2 + 2);
-      }
-
-      const tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      return tex;
-    }
-
     const vertexSrc = `#version 300 es
       in vec2 a_pos;
       void main() {
@@ -71,22 +40,19 @@
       }
     `;
 
-    // 2. Fragment shader: cortinas 3D (silk + veil), horizonte, estrellas, valle y mapeo ASCII
     const fragmentSrc = `#version 300 es
       precision highp float;
 
       uniform vec2 u_res;
       uniform float u_time;
-      uniform sampler2D u_atlas;
-      uniform float u_glyphCount;
       out vec4 fragColor;
 
       const float TAU = 6.28318530718;
       const float SECONDS = 16.0;
 
       float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
+        p = fract(p * vec2(127.1, 311.7));
+        p += dot(p, p + 34.23);
         return fract(p.x * p.y);
       }
 
@@ -105,115 +71,99 @@
         float v = 0.0;
         float a = 0.5;
         mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 4; i++) {
           v += a * noise(p);
-          p = rot * p * 2.03 + vec2(1.7, 9.2);
+          p = rot * p * 2.02 + vec2(3.1, 7.4);
           a *= 0.5;
         }
         return v;
       }
 
-      // Cortina de aurora volumétrica en perspectiva (ray-marching ligero de 18 capas)
-      float curtainLayer(vec2 uv, float phase, float offsetX, float slope, float freq, float driftAmp, float verticalShift) {
-        float sum = 0.0;
-        for (int i = 0; i < 18; i++) {
-          float fi = float(i) / 17.0;
-          float z = mix(0.28, 1.45, fi);
+      // Banda corta/curva que se desplaza y se aleja hacia el fondo (profundidad por capas)
+      float bandReceding(
+        vec2 uv,
+        float phase,
+        float anchorX,
+        float anchorY,
+        float tilt,
+        float archSpan,
+        float depthSpeed,
+        float thickness
+      ) {
+        float acc = 0.0;
+        // Varias rebanadas en Z para que el recodo se sienta tridimensional y no plano
+        for (int i = 0; i < 8; i++) {
+          float fi = float(i) / 7.0;
+          float z = mix(0.45, 1.85, fi);
 
-          // Proyección en perspectiva: las capas altas se abren hacia el centro
-          vec2 p = vec2(
-            (uv.x - 0.5 + offsetX) / z,
-            (uv.y - verticalShift) / z
-          );
+          // Desplazamiento suave hacia el fondo en bucle
+          float recede = fract(fi + phase * depthSpeed / TAU);
+          float persp = mix(1.35, 0.55, recede);
 
-          // Curvatura diagonal estilo "cinta" del video
-          float curve = sin(p.y * 2.3 + phase * 1.0 + fi * 1.8) * driftAmp
-                      + cos(p.y * 4.1 - phase * 1.0 + offsetX * 3.0) * (driftAmp * 0.45);
-          float centerLine = slope * (uv.y - 0.45) + curve;
+          float x = (uv.x - anchorX) * persp;
+          float y = (uv.y - anchorY) * persp;
 
-          float d = abs(p.x - centerLine);
-          float ribbonWidth = mix(0.08, 0.24, fi);
-          float band = exp(-pow(d / ribbonWidth, 1.9));
+          // Arco compacto (no atraviesa toda la pantalla de lado a lado)
+          float warp = (fbm(vec2(x * 2.2 + recede * 1.4, y * 1.8 + fi)) - 0.5) * 0.22;
+          float curveY = tilt * x - archSpan * (x * x) + warp;
 
-          // Rayos / estriado vertical característico de las auroras
-          float streaks = 0.52 + 0.48 * sin((p.x * 28.0 + fbm(vec2(p.x * 3.2, fi * 2.0 + phase * 0.25)) * 5.0) * freq);
-          float fineNoise = fbm(vec2(p.x * 6.5 + phase * 0.15, p.y * 2.4 + fi));
+          float distCurve = abs(y - curveY);
+          float envelope = exp(-pow(x / (0.42 + 0.18 * (1.0 - recede)), 2.0));
+          float verticalFade = smoothstep(0.0, 0.28, uv.y) * smoothstep(1.0, 0.25, uv.y);
 
-          // La base es más brillante y arriba se desvanece
-          float heightFade = smoothstep(0.02, 0.26, uv.y) * smoothstep(1.06, 0.30, uv.y);
-          float layerWeight = (1.0 - fi * 0.45) * 0.11;
+          float rib = exp(-pow(distCurve / (thickness * (0.7 + recede * 0.8)), 1.7));
+          float weight = (1.0 - recede * 0.65) * 0.22;
 
-          sum += band * (0.45 + 0.55 * streaks) * (0.55 + 0.65 * fineNoise) * heightFade * layerWeight;
+          acc += rib * envelope * verticalFade * weight;
         }
-        return clamp(sum, 0.0, 1.45);
+        return clamp(acc, 0.0, 1.35);
       }
 
-      // Perfil del valle / montañas
-      float valleyHeight(vec2 uv) {
-        float ridgeFar = 0.175
-          + 0.045 * fbm(vec2(uv.x * 4.2 + 1.3, 0.5))
-          + 0.015 * sin(uv.x * 16.0);
-        float ridgeNear = 0.135
-          + 0.032 * fbm(vec2(uv.x * 7.8 - 2.4, 1.7))
-          + 0.008 * cos(uv.x * 28.0);
-        return max(ridgeFar, ridgeNear);
+      float valleyHeight(float x) {
+        float h1 = 0.165 + 0.032 * noise(vec2(x * 5.0, 1.2));
+        float h2 = 0.130 + 0.020 * noise(vec2(x * 13.0, 4.7));
+        return max(h1, h2);
       }
 
-      // Color completo de la escena en un punto normalizado (0..1)
-      vec3 renderAuroraScene(vec2 uv, vec2 cellId, float phase) {
-        float drift = sin(phase) * 0.18 + cos(phase * 2.0) * 0.05;
+      vec3 sampleScene(vec2 uv, vec2 cellId, float phase) {
+        float drift = sin(phase) * 0.08;
 
-        // 1. Cielo nocturno base
-        vec3 col = vec3(0.005, 0.010, 0.022);
+        // Fondo oscuro con leve resplandor en el horizonte
+        vec3 col = vec3(0.005, 0.009, 0.018);
+        float horizon = exp(-pow((uv.y - 0.17) / 0.14, 2.0));
+        col += vec3(0.02, 0.09, 0.12) * horizon;
 
-        // 2. Horizonte / resplandor bajo
-        float horizonGlow = exp(-pow((uv.y - 0.18) / 0.16, 2.0));
-        col += vec3(0.02, 0.11, 0.14) * horizonGlow;
+        // 1) Banda verde/esmeralda (más cercana, hacia la izquierda-centro)
+        float b1 = bandReceding(uv, phase, 0.36 + drift, 0.56, 0.55, 1.15, 0.5, 0.11);
+        // 2) Banda violeta/magenta (se cruza y retrocede hacia la derecha)
+        float b2 = bandReceding(uv, phase + 1.9, 0.62 - drift * 0.8, 0.52, -0.48, 1.05, 0.5, 0.12);
+        // 3) Banda turquesa/cian (tercera cortina más atrás y alta)
+        float b3 = bandReceding(uv, phase + 3.8, 0.48 + drift * 0.5, 0.68, 0.18, 0.90, 0.5, 0.10);
 
-        // 3. Cortina principal jade / esmeralda (silk) - baja en diagonal desde la izquierda
-        float silk = curtainLayer(uv, phase, 0.18 + drift * 0.35, -0.58, 1.0, 0.24, 0.12);
-        // Refuerzo de la franja principal brillante
-        float silkCore = curtainLayer(uv, phase + 0.2, 0.08 + drift * 0.25, -0.42, 1.25, 0.20, 0.15);
-        float jadeMask = clamp(silk * 1.15 + silkCore * 0.9, 0.0, 1.6);
+        col += vec3(0.08, 0.96, 0.66) * b1 * 1.15;
+        col += vec3(0.72, 0.28, 1.00) * b2 * 1.05;
+        col += vec3(0.14, 0.72, 0.98) * b3 * 0.68;
 
-        vec3 jadeColor = mix(vec3(0.04, 0.95, 0.62), vec3(0.18, 1.0, 0.86), clamp(silkCore, 0.0, 1.0));
-        col += jadeColor * jadeMask * 1.05;
-
-        // 4. Velo violeta / magenta / azul eléctrico (veil) - en el lado derecho y cruces altos
-        float veil = curtainLayer(uv, -phase * 1.0 + 1.4, -0.22 - drift * 0.30, 0.36, 0.95, 0.26, 0.16);
-        float veilHigh = curtainLayer(uv, phase * 1.0 + 2.8, -0.10 + drift * 0.18, -0.18, 1.1, 0.22, 0.32);
-        float violetMask = clamp(veil * 1.2 + veilHigh * 0.7, 0.0, 1.5);
-
-        vec3 violetColor = mix(vec3(0.55, 0.22, 1.0), vec3(0.98, 0.26, 0.78), smoothstep(0.2, 0.85, uv.x));
-        col += violetColor * violetMask * 0.92;
-
-        // 5. Mezcla extra cian/azul donde chocan jade y violeta
-        col += vec3(0.12, 0.55, 1.0) * (jadeMask * violetMask) * 0.35;
-
-        // 6. Estrellas finas en zonas oscuras del cielo
-        float starSeed = hash21(cellId * 1.37 + vec2(3.1, 7.4));
-        if (uv.y > 0.22 && starSeed > 0.992) {
-          float tw = 0.45 + 0.55 * sin(phase * 3.0 + starSeed * 80.0);
-          float skyMask = clamp(1.0 - (jadeMask + violetMask) * 1.1, 0.0, 1.0);
-          col += vec3(0.85, 0.94, 1.0) * tw * skyMask * 0.95;
+        // Estrellas puntuales fijas (sin cambiar de símbolo)
+        float s = hash21(cellId);
+        if (uv.y > 0.24 && s > 0.9935) {
+          float auraMask = clamp(1.0 - (b1 + b2 + b3) * 1.2, 0.0, 1.0);
+          float tw = 0.65 + 0.35 * sin(phase + s * 30.0);
+          col += vec3(0.82, 0.92, 1.0) * tw * auraMask * 0.9;
         }
 
-        // 7. Valle / cordillera inferior (valley)
-        float ridge = valleyHeight(uv);
+        // Valle / silueta inferior
+        float ridge = valleyHeight(uv.x);
         if (uv.y < ridge) {
-          float depth = (ridge - uv.y) / ridge;
-          float treeNoise = fbm(vec2(uv.x * 48.0, uv.y * 18.0));
-          // Silueta muy oscura con leve luz fría en la cresta y motas cálidas lejanas
-          vec3 valleyBase = vec3(0.015, 0.032, 0.048) * (1.0 - depth * 0.65);
-          float rimLight = exp(-depth * 18.0);
-          valleyBase += mix(vec3(0.08, 0.38, 0.32), vec3(0.28, 0.16, 0.38), uv.x) * rimLight * 0.55;
-          valleyBase += vec3(0.45, 0.28, 0.15) * smoothstep(0.72, 0.95, treeNoise) * rimLight * 0.35;
-          return valleyBase;
+          float d = (ridge - uv.y) / ridge;
+          float rim = exp(-d * 14.0);
+          vec3 valley = vec3(0.012, 0.024, 0.036) * (1.0 - d * 0.6);
+          valley += mix(vec3(0.06, 0.32, 0.28), vec3(0.24, 0.14, 0.32), uv.x) * rim * 0.45;
+          return valley;
         }
 
-        // Tone mapping suave para conservar saturación y contraste sin lavar a blanco
-        col = col / (1.0 + col * 0.42);
-        return pow(col, vec3(0.95));
+        col = col / (1.0 + col * 0.38);
+        return col;
       }
 
       void main() {
@@ -221,34 +171,27 @@
         float t = mod(u_time, SECONDS);
         float phase = TAU * t / SECONDS;
 
-        // Tamaño de celda compacto para lograr textura densa tipo mosaico
-        float cellW = max(6.0, u_res.x / 185.0);
-        float cellH = cellW * 1.24;
-        vec2 cellSize = vec2(cellW, cellH);
+        // Grilla de puntos compacta
+        float pitch = max(6.5, u_res.x / 165.0);
+        vec2 cellId = floor(gl_FragCoord.xy / pitch);
+        vec2 cellCenter = (cellId + 0.5) * pitch;
+        vec2 local = (gl_FragCoord.xy - cellCenter) / (pitch * 0.5);
 
-        vec2 cellId = floor(gl_FragCoord.xy / cellSize);
-        vec2 cellUv = fract(gl_FragCoord.xy / cellSize);
-        vec2 sampleUv = (cellId + 0.5) * cellSize / u_res;
+        vec2 sampleUv = cellCenter / u_res;
+        vec3 col = sampleScene(sampleUv, cellId, phase);
 
-        vec3 sceneCol = renderAuroraScene(sampleUv, cellId, phase);
+        float lum = dot(col, vec3(0.299, 0.587, 0.114));
 
-        // Luminancia -> índice en la rampa ASCII " .:!lriYftVXZB8@"
-        float lum = dot(sceneCol, vec3(0.299, 0.587, 0.114));
-        float glyphIdx = clamp(floor(pow(lum, 0.85) * u_glyphCount), 0.0, u_glyphCount - 1.0);
+        // Radio del punto según brillo (estable, sin saltar de glifo)
+        float radius = mix(0.14, 0.88, clamp(pow(lum, 0.72), 0.0, 1.0));
+        float dist = length(local);
+        float dotMask = 1.0 - smoothstep(radius - 0.16, radius + 0.08, dist);
 
-        float atlasX = (glyphIdx + cellUv.x) / u_glyphCount;
-        float atlasY = 1.0 - cellUv.y;
-        float glyphMask = texture(u_atlas, vec2(atlasX, atlasY)).r;
+        // Pequeño halo circular muy suave para que el punto no sea un corte duro
+        float softHalo = exp(-dist * dist * 1.4) * 0.14;
 
-        // Base sutil de color de celda para dar profundidad sin volverlo gelatinoso
-        vec3 baseFill = sceneCol * 0.18;
-        vec3 charCol = sceneCol * 1.38 * glyphMask;
-
-        // Viñeta ligera en los bordes
-        vec2 v = fragUv * 2.0 - 1.0;
-        float vignette = clamp(1.0 - dot(v, v) * 0.24, 0.35, 1.0);
-
-        fragColor = vec4((baseFill + charCol) * vignette, 1.0);
+        vec3 finalCol = col * (dotMask * 1.35 + softHalo);
+        fragColor = vec4(finalCol, 1.0);
       }
     `;
 
@@ -273,7 +216,6 @@
     }
     gl.useProgram(prog);
 
-    // Quad de pantalla completa
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
@@ -287,14 +229,6 @@
 
     const uRes = gl.getUniformLocation(prog, "u_res");
     const uTime = gl.getUniformLocation(prog, "u_time");
-    const uAtlas = gl.getUniformLocation(prog, "u_atlas");
-    const uGlyphCount = gl.getUniformLocation(prog, "u_glyphCount");
-
-    const atlasTex = createGlyphAtlas(GLOW_RAMP);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
-    gl.uniform1i(uAtlas, 0);
-    gl.uniform1f(uGlyphCount, GLOW_RAMP.length);
 
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
