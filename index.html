@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aurora ASCII Pro</title>
+  <title>Aurora ASCII</title>
   <style>
+    * { box-sizing: border-box; }
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
-      background: #02040a;
+      background: #010204;
       overflow: hidden;
     }
     canvas {
@@ -18,211 +19,300 @@
       width: 100vw;
       height: 100vh;
     }
-    .vignette {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      background: radial-gradient(circle at 50% 42%, transparent 35%, rgba(2, 4, 10, 0.72) 100%);
-    }
   </style>
 </head>
 <body>
-  <canvas id="scene"></canvas>
-  <div class="vignette"></div>
+  <canvas id="glcanvas"></canvas>
 
   <script>
-    const canvas = document.getElementById("scene");
-    const ctx = canvas.getContext("2d", { alpha: false });
+    const canvas = document.getElementById("glcanvas");
+    const gl = canvas.getContext("webgl2", { antialias: false, powerPreference: "high-performance" });
 
-    // Capa oculta para el resplandor (bloom)
-    const glowCanvas = document.createElement("canvas");
-    const gctx = glowCanvas.getContext("2d");
+    if (!gl) {
+      document.body.innerHTML = "<p style='color:#fff;font-family:monospace;padding:24px'>Tu navegador no soporta WebGL2.</p>";
+      throw new Error("WebGL2 no disponible");
+    }
 
-    const RAMP = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/*#MW&8%B@$";
-    const CYCLE = 18; // segundos para el loop
+    // 1. Creamos un atlas de textura con la rampa de caracteres del video: " .:!lriYftVXZB8@"
+    const GLOW_RAMP = " .:!lriYftVXZB8@";
+    function createGlyphAtlas(chars) {
+      const cellW = 32;
+      const cellH = 40;
+      const atlas = document.createElement("canvas");
+      atlas.width = cellW * chars.length;
+      atlas.height = cellH;
+      const ctx = atlas.getContext("2d");
 
-    let cols = 160;
-    let rows = 68;
-    let cellW = 9;
-    let cellH = 13;
-    let w = 0;
-    let h = 0;
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, atlas.width, atlas.height);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 31px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i < chars.length; i++) {
+        ctx.fillText(chars[i], i * cellW + cellW / 2, cellH / 2 + 2);
+      }
+
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return tex;
+    }
+
+    const vertexSrc = `#version 300 es
+      in vec2 a_pos;
+      void main() {
+        gl_Position = vec4(a_pos, 0.0, 1.0);
+      }
+    `;
+
+    // 2. Fragment shader: cortinas 3D (silk + veil), horizonte, estrellas, valle y mapeo ASCII
+    const fragmentSrc = `#version 300 es
+      precision highp float;
+
+      uniform vec2 u_res;
+      uniform float u_time;
+      uniform sampler2D u_atlas;
+      uniform float u_glyphCount;
+      out vec4 fragColor;
+
+      const float TAU = 6.28318530718;
+      const float SECONDS = 16.0;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+        for (int i = 0; i < 5; i++) {
+          v += a * noise(p);
+          p = rot * p * 2.03 + vec2(1.7, 9.2);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      // Cortina de aurora volumétrica en perspectiva (ray-marching ligero de 18 capas)
+      float curtainLayer(vec2 uv, float phase, float offsetX, float slope, float freq, float driftAmp, float verticalShift) {
+        float sum = 0.0;
+        for (int i = 0; i < 18; i++) {
+          float fi = float(i) / 17.0;
+          float z = mix(0.28, 1.45, fi);
+
+          // Proyección en perspectiva: las capas altas se abren hacia el centro
+          vec2 p = vec2(
+            (uv.x - 0.5 + offsetX) / z,
+            (uv.y - verticalShift) / z
+          );
+
+          // Curvatura diagonal estilo "cinta" del video
+          float curve = sin(p.y * 2.3 + phase * 1.0 + fi * 1.8) * driftAmp
+                      + cos(p.y * 4.1 - phase * 1.0 + offsetX * 3.0) * (driftAmp * 0.45);
+          float centerLine = slope * (uv.y - 0.45) + curve;
+
+          float d = abs(p.x - centerLine);
+          float ribbonWidth = mix(0.08, 0.24, fi);
+          float band = exp(-pow(d / ribbonWidth, 1.9));
+
+          // Rayos / estriado vertical característico de las auroras
+          float streaks = 0.52 + 0.48 * sin((p.x * 28.0 + fbm(vec2(p.x * 3.2, fi * 2.0 + phase * 0.25)) * 5.0) * freq);
+          float fineNoise = fbm(vec2(p.x * 6.5 + phase * 0.15, p.y * 2.4 + fi));
+
+          // La base es más brillante y arriba se desvanece
+          float heightFade = smoothstep(0.02, 0.26, uv.y) * smoothstep(1.06, 0.30, uv.y);
+          float layerWeight = (1.0 - fi * 0.45) * 0.11;
+
+          sum += band * (0.45 + 0.55 * streaks) * (0.55 + 0.65 * fineNoise) * heightFade * layerWeight;
+        }
+        return clamp(sum, 0.0, 1.45);
+      }
+
+      // Perfil del valle / montañas
+      float valleyHeight(vec2 uv) {
+        float ridgeFar = 0.175
+          + 0.045 * fbm(vec2(uv.x * 4.2 + 1.3, 0.5))
+          + 0.015 * sin(uv.x * 16.0);
+        float ridgeNear = 0.135
+          + 0.032 * fbm(vec2(uv.x * 7.8 - 2.4, 1.7))
+          + 0.008 * cos(uv.x * 28.0);
+        return max(ridgeFar, ridgeNear);
+      }
+
+      // Color completo de la escena en un punto normalizado (0..1)
+      vec3 renderAuroraScene(vec2 uv, vec2 cellId, float phase) {
+        float drift = sin(phase) * 0.18 + cos(phase * 2.0) * 0.05;
+
+        // 1. Cielo nocturno base
+        vec3 col = vec3(0.005, 0.010, 0.022);
+
+        // 2. Horizonte / resplandor bajo
+        float horizonGlow = exp(-pow((uv.y - 0.18) / 0.16, 2.0));
+        col += vec3(0.02, 0.11, 0.14) * horizonGlow;
+
+        // 3. Cortina principal jade / esmeralda (silk) - baja en diagonal desde la izquierda
+        float silk = curtainLayer(uv, phase, 0.18 + drift * 0.35, -0.58, 1.0, 0.24, 0.12);
+        // Refuerzo de la franja principal brillante
+        float silkCore = curtainLayer(uv, phase + 0.2, 0.08 + drift * 0.25, -0.42, 1.25, 0.20, 0.15);
+        float jadeMask = clamp(silk * 1.15 + silkCore * 0.9, 0.0, 1.6);
+
+        vec3 jadeColor = mix(vec3(0.04, 0.95, 0.62), vec3(0.18, 1.0, 0.86), clamp(silkCore, 0.0, 1.0));
+        col += jadeColor * jadeMask * 1.05;
+
+        // 4. Velo violeta / magenta / azul eléctrico (veil) - en el lado derecho y cruces altos
+        float veil = curtainLayer(uv, -phase * 1.0 + 1.4, -0.22 - drift * 0.30, 0.36, 0.95, 0.26, 0.16);
+        float veilHigh = curtainLayer(uv, phase * 1.0 + 2.8, -0.10 + drift * 0.18, -0.18, 1.1, 0.22, 0.32);
+        float violetMask = clamp(veil * 1.2 + veilHigh * 0.7, 0.0, 1.5);
+
+        vec3 violetColor = mix(vec3(0.55, 0.22, 1.0), vec3(0.98, 0.26, 0.78), smoothstep(0.2, 0.85, uv.x));
+        col += violetColor * violetMask * 0.92;
+
+        // 5. Mezcla extra cian/azul donde chocan jade y violeta
+        col += vec3(0.12, 0.55, 1.0) * (jadeMask * violetMask) * 0.35;
+
+        // 6. Estrellas finas en zonas oscuras del cielo
+        float starSeed = hash21(cellId * 1.37 + vec2(3.1, 7.4));
+        if (uv.y > 0.22 && starSeed > 0.992) {
+          float tw = 0.45 + 0.55 * sin(phase * 3.0 + starSeed * 80.0);
+          float skyMask = clamp(1.0 - (jadeMask + violetMask) * 1.1, 0.0, 1.0);
+          col += vec3(0.85, 0.94, 1.0) * tw * skyMask * 0.95;
+        }
+
+        // 7. Valle / cordillera inferior (valley)
+        float ridge = valleyHeight(uv);
+        if (uv.y < ridge) {
+          float depth = (ridge - uv.y) / ridge;
+          float treeNoise = fbm(vec2(uv.x * 48.0, uv.y * 18.0));
+          // Silueta muy oscura con leve luz fría en la cresta y motas cálidas lejanas
+          vec3 valleyBase = vec3(0.015, 0.032, 0.048) * (1.0 - depth * 0.65);
+          float rimLight = exp(-depth * 18.0);
+          valleyBase += mix(vec3(0.08, 0.38, 0.32), vec3(0.28, 0.16, 0.38), uv.x) * rimLight * 0.55;
+          valleyBase += vec3(0.45, 0.28, 0.15) * smoothstep(0.72, 0.95, treeNoise) * rimLight * 0.35;
+          return valleyBase;
+        }
+
+        // Tone mapping suave para conservar saturación y contraste sin lavar a blanco
+        col = col / (1.0 + col * 0.42);
+        return pow(col, vec3(0.95));
+      }
+
+      void main() {
+        vec2 fragUv = gl_FragCoord.xy / u_res;
+        float t = mod(u_time, SECONDS);
+        float phase = TAU * t / SECONDS;
+
+        // Tamaño de celda compacto para lograr textura densa tipo mosaico
+        float cellW = max(6.0, u_res.x / 185.0);
+        float cellH = cellW * 1.24;
+        vec2 cellSize = vec2(cellW, cellH);
+
+        vec2 cellId = floor(gl_FragCoord.xy / cellSize);
+        vec2 cellUv = fract(gl_FragCoord.xy / cellSize);
+        vec2 sampleUv = (cellId + 0.5) * cellSize / u_res;
+
+        vec3 sceneCol = renderAuroraScene(sampleUv, cellId, phase);
+
+        // Luminancia -> índice en la rampa ASCII " .:!lriYftVXZB8@"
+        float lum = dot(sceneCol, vec3(0.299, 0.587, 0.114));
+        float glyphIdx = clamp(floor(pow(lum, 0.85) * u_glyphCount), 0.0, u_glyphCount - 1.0);
+
+        float atlasX = (glyphIdx + cellUv.x) / u_glyphCount;
+        float atlasY = 1.0 - cellUv.y;
+        float glyphMask = texture(u_atlas, vec2(atlasX, atlasY)).r;
+
+        // Base sutil de color de celda para dar profundidad sin volverlo gelatinoso
+        vec3 baseFill = sceneCol * 0.18;
+        vec3 charCol = sceneCol * 1.38 * glyphMask;
+
+        // Viñeta ligera en los bordes
+        vec2 v = fragUv * 2.0 - 1.0;
+        float vignette = clamp(1.0 - dot(v, v) * 0.24, 0.35, 1.0);
+
+        fragColor = vec4((baseFill + charCol) * vignette, 1.0);
+      }
+    `;
+
+    function compileShader(type, src) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        console.error(gl.getShaderInfoLog(sh));
+        throw new Error("Error compilando shader");
+      }
+      return sh;
+    }
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vertexSrc));
+    gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fragmentSrc));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(prog));
+      throw new Error("Error enlazando programa");
+    }
+    gl.useProgram(prog);
+
+    // Quad de pantalla completa
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+      -1, -1,  1, -1, -1,  1,
+      -1,  1,  1, -1,  1,  1
+    ]), gl.STATIC_DRAW);
+
+    const aPos = gl.getAttribLocation(prog, "a_pos");
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    const uRes = gl.getUniformLocation(prog, "u_res");
+    const uTime = gl.getUniformLocation(prog, "u_time");
+    const uAtlas = gl.getUniformLocation(prog, "u_atlas");
+    const uGlyphCount = gl.getUniformLocation(prog, "u_glyphCount");
+
+    const atlasTex = createGlyphAtlas(GLOW_RAMP);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    gl.uniform1i(uAtlas, 0);
+    gl.uniform1f(uGlyphCount, GLOW_RAMP.length);
 
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = window.innerWidth;
-      h = window.innerHeight;
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      // Glow en baja resolución para alto rendimiento y difuminado suave
-      glowCanvas.width = Math.max(120, Math.floor(w / 6));
-      glowCanvas.height = Math.max(80, Math.floor(h / 6));
-
-      cellW = Math.max(7, Math.floor(w / 170));
-      cellH = Math.max(11, Math.floor(cellW * 1.48));
-      cols = Math.ceil(w / cellW);
-      rows = Math.ceil(h / cellH);
-
-      ctx.font = `${cellH}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
-      ctx.textBaseline = "top";
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.uniform2f(uRes, canvas.width, canvas.height);
     }
 
     window.addEventListener("resize", resize);
     resize();
 
-    // Funciones matemáticas simples para ruido orgánico suave
-    function hash(n) {
-      const x = Math.sin(n) * 43758.5453123;
-      return x - Math.floor(x);
+    function frame(now) {
+      gl.uniform1f(uTime, now * 0.001);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      requestAnimationFrame(frame);
     }
-
-    function fbm1D(x, t) {
-      return (
-        Math.sin(x * 1.1 + t * 0.9) * 0.50 +
-        Math.sin(x * 2.3 - t * 1.4) * 0.28 +
-        Math.sin(x * 4.7 + t * 2.1) * 0.14 +
-        Math.sin(x * 8.9 - t * 3.0) * 0.08
-      );
-    }
-
-    // Perfil de 2 capas de montañas para dar profundidad
-    function farRidge(nx) {
-      return (
-        0.74 -
-        0.09 * Math.abs(Math.sin(nx * 2.4 + 0.8)) -
-        0.04 * Math.sin(nx * 5.7 - 0.4) -
-        0.02 * Math.cos(nx * 11.3)
-      );
-    }
-
-    function nearRidge(nx) {
-      return (
-        0.83 -
-        0.07 * Math.abs(Math.sin(nx * 3.6 - 0.3)) -
-        0.03 * Math.cos(nx * 8.1 + 1.2) -
-        0.015 * Math.sin(nx * 17.5)
-      );
-    }
-
-    function draw(now) {
-      const t = now / 1000;
-      const phase = ((t % CYCLE) / CYCLE) * Math.PI * 2;
-
-      // 1. Fondo nocturno con gradiente hacia el horizonte
-      const bg = ctx.createLinearGradient(0, 0, 0, h);
-      bg.addColorStop(0, "#02040a");
-      bg.addColorStop(0.55, "#04101c");
-      bg.addColorStop(0.78, "#081c24");
-      bg.addColorStop(1, "#02060a");
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, w, h);
-
-      // Limpiamos el buffer de resplandor
-      gctx.clearRect(0, 0, glowCanvas.width, glowCanvas.height);
-
-      // 2. Renderizado de la matriz ASCII
-      for (let r = 0; r < rows; r++) {
-        const ny = r / rows;
-        const y = r * cellH;
-
-        for (let c = 0; c < cols; c++) {
-          const nx = (c / cols) * 2 - 1;
-          const x = c * cellW;
-
-          const rFar = farRidge(nx);
-          const rNear = nearRidge(nx);
-
-          // Capa de montaña cercana (silueta oscura con borde sutil)
-          if (ny >= rNear) {
-            const dist = ny - rNear;
-            if (dist < 0.018) {
-              ctx.fillStyle = "rgba(45, 95, 105, 0.55)";
-              ctx.fillText("_", x, y);
-            } else if (hash(c * 19.1 + r * 7.3) > 0.92) {
-              ctx.fillStyle = "rgba(18, 38, 48, 0.45)";
-              ctx.fillText(".", x, y);
-            }
-            continue;
-          }
-
-          // Capa de montaña lejana (con neblina atmosférica)
-          if (ny >= rFar) {
-            const fog = Math.max(0, 1 - (ny - rFar) * 9.5);
-            const mist = 0.25 + 0.35 * Math.sin(nx * 4 + phase * 0.5);
-            ctx.fillStyle = `rgba(${20 + fog * 25}, ${55 + fog * 55}, ${70 + fog * 55}, ${0.28 + fog * mist})`;
-            ctx.fillText(fog > 0.55 ? ":" : ".", x, y);
-            continue;
-          }
-
-          // Estrellas (solo arriba y con parpadeo)
-          const sSeed = hash(c * 12.9898 + r * 78.233);
-          if (ny < 0.62 && sSeed > 0.9945) {
-            const twinkle = 0.35 + 0.65 * Math.sin(phase * 2.5 + sSeed * 40);
-            const ch = sSeed > 0.9985 ? "✦" : sSeed > 0.997 ? "+" : "·";
-            ctx.fillStyle = `rgba(215, 240, 255, ${twinkle})`;
-            ctx.fillText(ch, x, y);
-          }
-
-          // --- AURORA CON 3 CORTINAS EN PERSPECTIVA ---
-          // Cortina 1: Principal verde jade (ondulada)
-          const wave1 = 0.36 + 0.14 * fbm1D(nx * 1.9, phase);
-          const dist1 = ny - wave1;
-          const up1 = dist1 < 0 ? Math.exp(dist1 * 5.2) : Math.exp(-dist1 * 18.0);
-          const streak1 = 0.55 + 0.45 * Math.sin(nx * 24 + fbm1D(nx * 3, phase * 1.5) * 4 + phase * 2);
-          const aurora1 = up1 * streak1 * (1 - Math.abs(nx) * 0.32);
-
-          // Cortina 2: Secundaria turquesa/esmeralda (más atrás y más alta)
-          const wave2 = 0.28 + 0.11 * fbm1D(nx * 2.5 + 3.1, -phase);
-          const dist2 = ny - wave2;
-          const up2 = dist2 < 0 ? Math.exp(dist2 * 4.5) : Math.exp(-dist2 * 14.0);
-          const streak2 = 0.5 + 0.5 * Math.cos(nx * 19 - phase * 1.8 + Math.sin(nx * 5) * 1.5);
-          const aurora2 = up2 * streak2 * 0.72;
-
-          // Cortina 3: Velo violeta/magenta en la parte alta de las cortinas
-          const wave3 = wave1 - 0.13 + 0.05 * Math.sin(nx * 3.8 + phase);
-          const dist3 = ny - wave3;
-          const veil = Math.exp(-Math.pow(dist3 * 7.5, 2)) * (0.55 + 0.45 * Math.sin(nx * 14 + phase));
-
-          const energy = Math.min(1, aurora1 * 0.85 + aurora2 * 0.65 + veil * 0.55);
-
-          if (energy > 0.09) {
-            const idx = Math.min(RAMP.length - 1, Math.floor(energy * RAMP.length));
-            const ch = RAMP[idx];
-
-            // Mezcla de color: jade abajo -> cian -> violeta/magenta en las puntas
-            const red = Math.min(255, Math.floor(veil * 215 + aurora2 * 20 + aurora1 * 18));
-            const green = Math.min(255, Math.floor(aurora1 * 245 + aurora2 * 190 + veil * 55));
-            const blue = Math.min(255, Math.floor(aurora2 * 235 + veil * 245 + aurora1 * 125));
-            const alpha = Math.min(1, energy * 1.25);
-
-            ctx.fillStyle = `rgba(${red},${green},${blue},${alpha})`;
-            ctx.fillText(ch, x, y);
-
-            // Pintamos también un punto suave en la capa de resplandor
-            if (energy > 0.28) {
-              gctx.fillStyle = `rgba(${red},${green},${blue},${(energy - 0.25) * 0.55})`;
-              const gx = (c / cols) * glowCanvas.width;
-              const gy = (r / rows) * glowCanvas.height;
-              gctx.fillRect(gx, gy, 2.5, 3.5);
-            }
-          }
-        }
-      }
-
-      // 3. Superponemos el resplandor difuminado encima de la aurora
-      ctx.save();
-      ctx.globalCompositeOperation = "screen";
-      ctx.filter = "blur(18px)";
-      ctx.globalAlpha = 0.72;
-      ctx.drawImage(glowCanvas, 0, 0, w, h);
-      ctx.restore();
-
-      requestAnimationFrame(draw);
-    }
-
-    requestAnimationFrame(draw);
+    requestAnimationFrame(frame);
   </script>
 </body>
 </html>
