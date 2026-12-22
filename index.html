@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aurora ASCII</title>
+  <title>Aurora ASCII Pro</title>
   <style>
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
-      background: #04070d;
+      background: #02040a;
       overflow: hidden;
     }
     canvas {
@@ -18,87 +18,206 @@
       width: 100vw;
       height: 100vh;
     }
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 42%, transparent 35%, rgba(2, 4, 10, 0.72) 100%);
+    }
   </style>
 </head>
 <body>
   <canvas id="scene"></canvas>
+  <div class="vignette"></div>
+
   <script>
     const canvas = document.getElementById("scene");
-    const ctx = canvas.getContext("2d");
-    const ramp = " .:!lriYftVXZB8@";
-    const cycleSeconds = 16;
+    const ctx = canvas.getContext("2d", { alpha: false });
 
-    let cols = 140;
-    let rows = 60;
-    let cellW = 10;
-    let cellH = 14;
+    // Capa oculta para el resplandor (bloom)
+    const glowCanvas = document.createElement("canvas");
+    const gctx = glowCanvas.getContext("2d");
+
+    const RAMP = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/*#MW&8%B@$";
+    const CYCLE = 18; // segundos para el loop
+
+    let cols = 160;
+    let rows = 68;
+    let cellW = 9;
+    let cellH = 13;
+    let w = 0;
+    let h = 0;
 
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      cellW = Math.max(7, Math.floor(window.innerWidth / 150));
-      cellH = Math.max(10, Math.floor(cellW * 1.45));
-      cols = Math.ceil(window.innerWidth / cellW);
-      rows = Math.ceil(window.innerHeight / cellH);
-      ctx.font = `${cellH}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      // Glow en baja resolución para alto rendimiento y difuminado suave
+      glowCanvas.width = Math.max(120, Math.floor(w / 6));
+      glowCanvas.height = Math.max(80, Math.floor(h / 6));
+
+      cellW = Math.max(7, Math.floor(w / 170));
+      cellH = Math.max(11, Math.floor(cellW * 1.48));
+      cols = Math.ceil(w / cellW);
+      rows = Math.ceil(h / cellH);
+
+      ctx.font = `${cellH}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
       ctx.textBaseline = "top";
     }
 
     window.addEventListener("resize", resize);
     resize();
 
+    // Funciones matemáticas simples para ruido orgánico suave
+    function hash(n) {
+      const x = Math.sin(n) * 43758.5453123;
+      return x - Math.floor(x);
+    }
+
+    function fbm1D(x, t) {
+      return (
+        Math.sin(x * 1.1 + t * 0.9) * 0.50 +
+        Math.sin(x * 2.3 - t * 1.4) * 0.28 +
+        Math.sin(x * 4.7 + t * 2.1) * 0.14 +
+        Math.sin(x * 8.9 - t * 3.0) * 0.08
+      );
+    }
+
+    // Perfil de 2 capas de montañas para dar profundidad
+    function farRidge(nx) {
+      return (
+        0.74 -
+        0.09 * Math.abs(Math.sin(nx * 2.4 + 0.8)) -
+        0.04 * Math.sin(nx * 5.7 - 0.4) -
+        0.02 * Math.cos(nx * 11.3)
+      );
+    }
+
+    function nearRidge(nx) {
+      return (
+        0.83 -
+        0.07 * Math.abs(Math.sin(nx * 3.6 - 0.3)) -
+        0.03 * Math.cos(nx * 8.1 + 1.2) -
+        0.015 * Math.sin(nx * 17.5)
+      );
+    }
+
     function draw(now) {
       const t = now / 1000;
-      const phase = ((t % cycleSeconds) / cycleSeconds) * Math.PI * 2;
-      const drift = Math.sin(phase) * 0.4;
+      const phase = ((t % CYCLE) / CYCLE) * Math.PI * 2;
 
-      ctx.fillStyle = "#04070d";
-      ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+      // 1. Fondo nocturno con gradiente hacia el horizonte
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, "#02040a");
+      bg.addColorStop(0.55, "#04101c");
+      bg.addColorStop(0.78, "#081c24");
+      bg.addColorStop(1, "#02060a");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
 
+      // Limpiamos el buffer de resplandor
+      gctx.clearRect(0, 0, glowCanvas.width, glowCanvas.height);
+
+      // 2. Renderizado de la matriz ASCII
       for (let r = 0; r < rows; r++) {
         const ny = r / rows;
+        const y = r * cellH;
+
         for (let c = 0; c < cols; c++) {
           const nx = (c / cols) * 2 - 1;
+          const x = c * cellW;
 
-          // Montañas / valle abajo
-          const ridge = 0.80 - 0.08 * Math.abs(Math.sin(nx * 4.2 + 0.5)) - 0.04 * Math.cos(nx * 9);
-          if (ny > ridge) {
-            const fog = Math.max(0, 1 - (ny - ridge) * 12);
-            if (fog > 0.15) {
-              ctx.fillStyle = `rgba(25, 65, 75, ${fog * 0.7})`;
-              ctx.fillText(fog > 0.5 ? ":" : "#", c * cellW, r * cellH);
+          const rFar = farRidge(nx);
+          const rNear = nearRidge(nx);
+
+          // Capa de montaña cercana (silueta oscura con borde sutil)
+          if (ny >= rNear) {
+            const dist = ny - rNear;
+            if (dist < 0.018) {
+              ctx.fillStyle = "rgba(45, 95, 105, 0.55)";
+              ctx.fillText("_", x, y);
+            } else if (hash(c * 19.1 + r * 7.3) > 0.92) {
+              ctx.fillStyle = "rgba(18, 38, 48, 0.45)";
+              ctx.fillText(".", x, y);
             }
             continue;
           }
 
-          // Estrellas
-          const starSeed = Math.sin(c * 12.9898 + r * 78.233) * 43758.5453;
-          const starFrac = starSeed - Math.floor(starSeed);
-          if (ny < 0.55 && starFrac > 0.9965) {
-            const twinkle = 0.5 + 0.5 * Math.sin(phase * 3 + c);
-            ctx.fillStyle = `rgba(220, 245, 255, ${twinkle})`;
-            ctx.fillText("*", c * cellW, r * cellH);
+          // Capa de montaña lejana (con neblina atmosférica)
+          if (ny >= rFar) {
+            const fog = Math.max(0, 1 - (ny - rFar) * 9.5);
+            const mist = 0.25 + 0.35 * Math.sin(nx * 4 + phase * 0.5);
+            ctx.fillStyle = `rgba(${20 + fog * 25}, ${55 + fog * 55}, ${70 + fog * 55}, ${0.28 + fog * mist})`;
+            ctx.fillText(fog > 0.55 ? ":" : ".", x, y);
             continue;
           }
 
-          // Cortinas de aurora (verde jade + morado)
-          const jade = Math.exp(-Math.pow((ny - (0.30 + 0.11 * Math.sin(nx * 3.1 + phase + drift))) * 6.5, 2));
-          const violet = Math.exp(-Math.pow((ny - (0.45 + 0.14 * Math.cos(nx * 2.5 - phase * 1.2))) * 5.2, 2));
-          const intensity = Math.min(1, jade * 0.85 + violet * 0.75);
+          // Estrellas (solo arriba y con parpadeo)
+          const sSeed = hash(c * 12.9898 + r * 78.233);
+          if (ny < 0.62 && sSeed > 0.9945) {
+            const twinkle = 0.35 + 0.65 * Math.sin(phase * 2.5 + sSeed * 40);
+            const ch = sSeed > 0.9985 ? "✦" : sSeed > 0.997 ? "+" : "·";
+            ctx.fillStyle = `rgba(215, 240, 255, ${twinkle})`;
+            ctx.fillText(ch, x, y);
+          }
 
-          if (intensity > 0.08) {
-            const idx = Math.min(ramp.length - 1, Math.floor(intensity * ramp.length));
-            const red = Math.min(255, Math.floor(violet * 230 + jade * 30));
-            const green = Math.min(255, Math.floor(jade * 245 + violet * 65));
-            const blue = Math.min(255, Math.floor(jade * 165 + violet * 240));
-            ctx.fillStyle = `rgb(${red},${green},${blue})`;
-            ctx.fillText(ramp[idx], c * cellW, r * cellH);
+          // --- AURORA CON 3 CORTINAS EN PERSPECTIVA ---
+          // Cortina 1: Principal verde jade (ondulada)
+          const wave1 = 0.36 + 0.14 * fbm1D(nx * 1.9, phase);
+          const dist1 = ny - wave1;
+          const up1 = dist1 < 0 ? Math.exp(dist1 * 5.2) : Math.exp(-dist1 * 18.0);
+          const streak1 = 0.55 + 0.45 * Math.sin(nx * 24 + fbm1D(nx * 3, phase * 1.5) * 4 + phase * 2);
+          const aurora1 = up1 * streak1 * (1 - Math.abs(nx) * 0.32);
+
+          // Cortina 2: Secundaria turquesa/esmeralda (más atrás y más alta)
+          const wave2 = 0.28 + 0.11 * fbm1D(nx * 2.5 + 3.1, -phase);
+          const dist2 = ny - wave2;
+          const up2 = dist2 < 0 ? Math.exp(dist2 * 4.5) : Math.exp(-dist2 * 14.0);
+          const streak2 = 0.5 + 0.5 * Math.cos(nx * 19 - phase * 1.8 + Math.sin(nx * 5) * 1.5);
+          const aurora2 = up2 * streak2 * 0.72;
+
+          // Cortina 3: Velo violeta/magenta en la parte alta de las cortinas
+          const wave3 = wave1 - 0.13 + 0.05 * Math.sin(nx * 3.8 + phase);
+          const dist3 = ny - wave3;
+          const veil = Math.exp(-Math.pow(dist3 * 7.5, 2)) * (0.55 + 0.45 * Math.sin(nx * 14 + phase));
+
+          const energy = Math.min(1, aurora1 * 0.85 + aurora2 * 0.65 + veil * 0.55);
+
+          if (energy > 0.09) {
+            const idx = Math.min(RAMP.length - 1, Math.floor(energy * RAMP.length));
+            const ch = RAMP[idx];
+
+            // Mezcla de color: jade abajo -> cian -> violeta/magenta en las puntas
+            const red = Math.min(255, Math.floor(veil * 215 + aurora2 * 20 + aurora1 * 18));
+            const green = Math.min(255, Math.floor(aurora1 * 245 + aurora2 * 190 + veil * 55));
+            const blue = Math.min(255, Math.floor(aurora2 * 235 + veil * 245 + aurora1 * 125));
+            const alpha = Math.min(1, energy * 1.25);
+
+            ctx.fillStyle = `rgba(${red},${green},${blue},${alpha})`;
+            ctx.fillText(ch, x, y);
+
+            // Pintamos también un punto suave en la capa de resplandor
+            if (energy > 0.28) {
+              gctx.fillStyle = `rgba(${red},${green},${blue},${(energy - 0.25) * 0.55})`;
+              const gx = (c / cols) * glowCanvas.width;
+              const gy = (r / rows) * glowCanvas.height;
+              gctx.fillRect(gx, gy, 2.5, 3.5);
+            }
           }
         }
       }
+
+      // 3. Superponemos el resplandor difuminado encima de la aurora
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.filter = "blur(18px)";
+      ctx.globalAlpha = 0.72;
+      ctx.drawImage(glowCanvas, 0, 0, w, h);
+      ctx.restore();
 
       requestAnimationFrame(draw);
     }
