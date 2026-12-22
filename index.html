@@ -3,15 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aurora Dots</title>
+  <title>3 Auroras y Montañas</title>
   <style>
-    * { box-sizing: border-box; }
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
-      background: #010205;
+      background: #03060c;
       overflow: hidden;
     }
     canvas {
@@ -22,231 +21,184 @@
   </style>
 </head>
 <body>
-  <canvas id="glcanvas"></canvas>
-
+  <canvas id="scene"></canvas>
   <script>
-    const canvas = document.getElementById("glcanvas");
-    const gl = canvas.getContext("webgl2", { antialias: false, powerPreference: "high-performance" });
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
 
-    if (!gl) {
-      document.body.innerHTML = "<p style='color:#fff;font-family:monospace;padding:24px'>Tu navegador no soporta WebGL2.</p>";
-      throw new Error("WebGL2 no disponible");
-    }
-
-    const vertexSrc = `#version 300 es
-      in vec2 a_pos;
-      void main() {
-        gl_Position = vec4(a_pos, 0.0, 1.0);
-      }
-    `;
-
-    const fragmentSrc = `#version 300 es
-      precision highp float;
-
-      uniform vec2 u_res;
-      uniform float u_time;
-      out vec4 fragColor;
-
-      const float TAU = 6.28318530718;
-      const float SECONDS = 16.0;
-
-      float hash21(vec2 p) {
-        p = fract(p * vec2(127.1, 311.7));
-        p += dot(p, p + 34.23);
-        return fract(p.x * p.y);
-      }
-
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        float a = hash21(i);
-        float b = hash21(i + vec2(1.0, 0.0));
-        float c = hash21(i + vec2(0.0, 1.0));
-        float d = hash21(i + vec2(1.0, 1.0));
-        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-      }
-
-      float fbm(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-        for (int i = 0; i < 4; i++) {
-          v += a * noise(p);
-          p = rot * p * 2.02 + vec2(3.1, 7.4);
-          a *= 0.5;
-        }
-        return v;
-      }
-
-      // Banda corta/curva que se desplaza y se aleja hacia el fondo (profundidad por capas)
-      float bandReceding(
-        vec2 uv,
-        float phase,
-        float anchorX,
-        float anchorY,
-        float tilt,
-        float archSpan,
-        float depthSpeed,
-        float thickness
-      ) {
-        float acc = 0.0;
-        // Varias rebanadas en Z para que el recodo se sienta tridimensional y no plano
-        for (int i = 0; i < 8; i++) {
-          float fi = float(i) / 7.0;
-          float z = mix(0.45, 1.85, fi);
-
-          // Desplazamiento suave hacia el fondo en bucle
-          float recede = fract(fi + phase * depthSpeed / TAU);
-          float persp = mix(1.35, 0.55, recede);
-
-          float x = (uv.x - anchorX) * persp;
-          float y = (uv.y - anchorY) * persp;
-
-          // Arco compacto (no atraviesa toda la pantalla de lado a lado)
-          float warp = (fbm(vec2(x * 2.2 + recede * 1.4, y * 1.8 + fi)) - 0.5) * 0.22;
-          float curveY = tilt * x - archSpan * (x * x) + warp;
-
-          float distCurve = abs(y - curveY);
-          float envelope = exp(-pow(x / (0.42 + 0.18 * (1.0 - recede)), 2.0));
-          float verticalFade = smoothstep(0.0, 0.28, uv.y) * smoothstep(1.0, 0.25, uv.y);
-
-          float rib = exp(-pow(distCurve / (thickness * (0.7 + recede * 0.8)), 1.7));
-          float weight = (1.0 - recede * 0.65) * 0.22;
-
-          acc += rib * envelope * verticalFade * weight;
-        }
-        return clamp(acc, 0.0, 1.35);
-      }
-
-      float valleyHeight(float x) {
-        float h1 = 0.165 + 0.032 * noise(vec2(x * 5.0, 1.2));
-        float h2 = 0.130 + 0.020 * noise(vec2(x * 13.0, 4.7));
-        return max(h1, h2);
-      }
-
-      vec3 sampleScene(vec2 uv, vec2 cellId, float phase) {
-        float drift = sin(phase) * 0.08;
-
-        // Fondo oscuro con leve resplandor en el horizonte
-        vec3 col = vec3(0.005, 0.009, 0.018);
-        float horizon = exp(-pow((uv.y - 0.17) / 0.14, 2.0));
-        col += vec3(0.02, 0.09, 0.12) * horizon;
-
-        // 1) Banda verde/esmeralda (más cercana, hacia la izquierda-centro)
-        float b1 = bandReceding(uv, phase, 0.36 + drift, 0.56, 0.55, 1.15, 0.5, 0.11);
-        // 2) Banda violeta/magenta (se cruza y retrocede hacia la derecha)
-        float b2 = bandReceding(uv, phase + 1.9, 0.62 - drift * 0.8, 0.52, -0.48, 1.05, 0.5, 0.12);
-        // 3) Banda turquesa/cian (tercera cortina más atrás y alta)
-        float b3 = bandReceding(uv, phase + 3.8, 0.48 + drift * 0.5, 0.68, 0.18, 0.90, 0.5, 0.10);
-
-        col += vec3(0.08, 0.96, 0.66) * b1 * 1.15;
-        col += vec3(0.72, 0.28, 1.00) * b2 * 1.05;
-        col += vec3(0.14, 0.72, 0.98) * b3 * 0.68;
-
-        // Estrellas puntuales fijas (sin cambiar de símbolo)
-        float s = hash21(cellId);
-        if (uv.y > 0.24 && s > 0.9935) {
-          float auraMask = clamp(1.0 - (b1 + b2 + b3) * 1.2, 0.0, 1.0);
-          float tw = 0.65 + 0.35 * sin(phase + s * 30.0);
-          col += vec3(0.82, 0.92, 1.0) * tw * auraMask * 0.9;
-        }
-
-        // Valle / silueta inferior
-        float ridge = valleyHeight(uv.x);
-        if (uv.y < ridge) {
-          float d = (ridge - uv.y) / ridge;
-          float rim = exp(-d * 14.0);
-          vec3 valley = vec3(0.012, 0.024, 0.036) * (1.0 - d * 0.6);
-          valley += mix(vec3(0.06, 0.32, 0.28), vec3(0.24, 0.14, 0.32), uv.x) * rim * 0.45;
-          return valley;
-        }
-
-        col = col / (1.0 + col * 0.38);
-        return col;
-      }
-
-      void main() {
-        vec2 fragUv = gl_FragCoord.xy / u_res;
-        float t = mod(u_time, SECONDS);
-        float phase = TAU * t / SECONDS;
-
-        // Grilla de puntos compacta
-        float pitch = max(6.5, u_res.x / 165.0);
-        vec2 cellId = floor(gl_FragCoord.xy / pitch);
-        vec2 cellCenter = (cellId + 0.5) * pitch;
-        vec2 local = (gl_FragCoord.xy - cellCenter) / (pitch * 0.5);
-
-        vec2 sampleUv = cellCenter / u_res;
-        vec3 col = sampleScene(sampleUv, cellId, phase);
-
-        float lum = dot(col, vec3(0.299, 0.587, 0.114));
-
-        // Radio del punto según brillo (estable, sin saltar de glifo)
-        float radius = mix(0.14, 0.88, clamp(pow(lum, 0.72), 0.0, 1.0));
-        float dist = length(local);
-        float dotMask = 1.0 - smoothstep(radius - 0.16, radius + 0.08, dist);
-
-        // Pequeño halo circular muy suave para que el punto no sea un corte duro
-        float softHalo = exp(-dist * dist * 1.4) * 0.14;
-
-        vec3 finalCol = col * (dotMask * 1.35 + softHalo);
-        fragColor = vec4(finalCol, 1.0);
-      }
-    `;
-
-    function compileShader(type, src) {
-      const sh = gl.createShader(type);
-      gl.shaderSource(sh, src);
-      gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-        console.error(gl.getShaderInfoLog(sh));
-        throw new Error("Error compilando shader");
-      }
-      return sh;
-    }
-
-    const prog = gl.createProgram();
-    gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vertexSrc));
-    gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fragmentSrc));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      console.error(gl.getProgramInfoLog(prog));
-      throw new Error("Error enlazando programa");
-    }
-    gl.useProgram(prog);
-
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
-      -1, -1,  1, -1, -1,  1,
-      -1,  1,  1, -1,  1,  1
-    ]), gl.STATIC_DRAW);
-
-    const aPos = gl.getAttribLocation(prog, "a_pos");
-    gl.enableVertexAttribArray(aPos);
-    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-
-    const uRes = gl.getUniformLocation(prog, "u_res");
-    const uTime = gl.getUniformLocation(prog, "u_time");
+    let w = 0;
+    let h = 0;
 
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.uniform2f(uRes, canvas.width, canvas.height);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
     window.addEventListener("resize", resize);
     resize();
 
-    function frame(now) {
-      gl.uniform1f(uTime, now * 0.001);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-      requestAnimationFrame(frame);
+    function drawAuroraBand(t, cfg) {
+      const steps = 90;
+      const baseY = h * cfg.baseY;
+      const amp = h * cfg.amp;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+
+      // Dibujamos 3 pasadas suaves por aurora para darle cuerpo sin verse como línea dura
+      const passes = [
+        { width: cfg.thickness * 2.2, alpha: 0.14, blur: 36 },
+        { width: cfg.thickness * 1.1, alpha: 0.28, blur: 16 },
+        { width: cfg.thickness * 0.45, alpha: 0.45, blur: 6 }
+      ];
+
+      for (const p of passes) {
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const x = u * w;
+          const wave =
+            Math.sin(u * cfg.freq1 + t * cfg.speed + cfg.phase) * 0.65 +
+            Math.cos(u * cfg.freq2 - t * cfg.speed * 0.7 + cfg.phase) * 0.35;
+          const y = baseY + wave * amp - Math.sin(u * Math.PI) * h * cfg.arch;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+
+        const grad = ctx.createLinearGradient(0, baseY - amp * 2.2, 0, h * 0.85);
+        grad.addColorStop(0, "rgba(0,0,0,0)");
+        grad.addColorStop(0.35, cfg.topColor);
+        grad.addColorStop(0.65, cfg.midColor);
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = p.width;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.globalAlpha = p.alpha;
+        ctx.filter = `blur(${p.blur}px)`;
+        ctx.stroke();
+      }
+
+      ctx.restore();
     }
-    requestAnimationFrame(frame);
+
+    function mountainY(u, layer) {
+      const base = layer === 0 ? h * 0.74 : h * 0.82;
+      const p1 = Math.sin(u * (layer === 0 ? 5.2 : 7.8) + layer * 2.1) * h * 0.055;
+      const p2 = Math.cos(u * (layer === 0 ? 13.0 : 19.0) - layer) * h * 0.025;
+      const p3 = Math.abs(Math.sin(u * (layer === 0 ? 3.1 : 4.6) + 0.7)) * h * 0.07;
+      return base - p3 + p1 + p2;
+    }
+
+    function drawMountains(t) {
+      // Resplandor suave del horizonte detrás de las montañas
+      const horizonGrad = ctx.createLinearGradient(0, h * 0.58, 0, h * 0.86);
+      horizonGrad.addColorStop(0, "rgba(16, 185, 129, 0)");
+      horizonGrad.addColorStop(0.6, "rgba(20, 184, 166, 0.14)");
+      horizonGrad.addColorStop(1, "rgba(3, 6, 12, 0)");
+      ctx.fillStyle = horizonGrad;
+      ctx.fillRect(0, h * 0.55, w, h * 0.35);
+
+      // Cordillera trasera
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let i = 0; i <= 120; i++) {
+        const u = i / 120;
+        ctx.lineTo(u * w, mountainY(u, 0));
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fillStyle = "#08121a";
+      ctx.fill();
+
+      // Cordillera frontal
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let i = 0; i <= 120; i++) {
+        const u = i / 120;
+        ctx.lineTo(u * w, mountainY(u, 1));
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      const mGrad = ctx.createLinearGradient(0, h * 0.72, 0, h);
+      mGrad.addColorStop(0, "#050911");
+      mGrad.addColorStop(1, "#020408");
+      ctx.fillStyle = mGrad;
+      ctx.fill();
+
+      // Pequeñas luces cálidas dispersas en la falda de la montaña
+      const pulse = 0.65 + 0.35 * Math.sin(t * 1.4);
+      const lights = [0.18, 0.24, 0.37, 0.53, 0.68, 0.79, 0.86];
+      lights.forEach((u, idx) => {
+        const y = mountainY(u, 1) + h * (0.03 + (idx % 3) * 0.025);
+        ctx.fillStyle = `rgba(255, 205, 130, ${0.45 * pulse})`;
+        ctx.fillRect(u * w, y, 2, 2);
+      });
+    }
+
+    function render(now) {
+      const t = now * 0.001;
+
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, "#020409");
+      sky.addColorStop(0.65, "#06111c");
+      sky.addColorStop(1, "#03060c");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      // 1. Aurora verde jade (principal, izquierda/centro)
+      drawAuroraBand(t, {
+        baseY: 0.42,
+        amp: 0.11,
+        arch: 0.14,
+        freq1: 3.4,
+        freq2: 7.2,
+        speed: 0.45,
+        phase: 0.2,
+        thickness: 95,
+        topColor: "rgba(16, 185, 129, 0.35)",
+        midColor: "rgba(52, 211, 153, 0.85)"
+      });
+
+      // 2. Aurora violeta / magenta (cruzando hacia la derecha)
+      drawAuroraBand(t, {
+        baseY: 0.48,
+        amp: 0.12,
+        arch: 0.10,
+        freq1: 4.1,
+        freq2: 6.4,
+        speed: 0.35,
+        phase: 2.1,
+        thickness: 85,
+        topColor: "rgba(168, 85, 247, 0.30)",
+        midColor: "rgba(236, 72, 153, 0.75)"
+      });
+
+      // 3. Aurora turquesa / cian (más alta y suave al fondo)
+      drawAuroraBand(t, {
+        baseY: 0.32,
+        amp: 0.08,
+        arch: 0.08,
+        freq1: 2.8,
+        freq2: 5.5,
+        speed: 0.28,
+        phase: 4.0,
+        thickness: 70,
+        topColor: "rgba(56, 189, 248, 0.22)",
+        midColor: "rgba(45, 212, 191, 0.55)"
+      });
+
+      drawMountains(t);
+
+      requestAnimationFrame(render);
+    }
+
+    requestAnimationFrame(render);
   </script>
 </body>
 </html>
