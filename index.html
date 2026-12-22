@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>sky</title>
+  <title>Galaxia y 3 Auroras</title>
   <style>
     html, body {
       margin: 0;
@@ -45,15 +45,13 @@
     function buildGalaxyField() {
       const rand = mulberry32(20261222);
 
-      // Estrellas normales + algunas más brillantes tipo núcleo
       stars = [];
-      const count = Math.min(900, Math.floor((w * h) / 2200));
+      const count = Math.min(850, Math.floor((w * h) / 2400));
       for (let i = 0; i < count; i++) {
         const bandBias = rand();
         const u = rand();
-        // Concentramos parte de las estrellas en una franja galáctica diagonal
-        const bandY = 0.56 - u * 0.42 + (rand() - 0.5) * 0.24;
-        const v = bandBias < 0.45 ? Math.max(0.02, Math.min(0.76, bandY)) : rand() * 0.78;
+        const bandY = 0.54 - u * 0.40 + (rand() - 0.5) * 0.24;
+        const v = bandBias < 0.45 ? Math.max(0.02, Math.min(0.75, bandY)) : rand() * 0.78;
         const bright = rand() > 0.965;
         const tintPick = rand();
         let color = "225, 238, 255";
@@ -64,31 +62,30 @@
         stars.push({
           x: u,
           y: v,
-          r: bright ? 1.4 + rand() * 1.4 : 0.55 + rand() * 1.0,
-          alpha: bright ? 0.75 + rand() * 0.25 : 0.22 + rand() * 0.48,
-          speed: 0.6 + rand() * 1.8,
+          r: bright ? 1.35 + rand() * 1.25 : 0.5 + rand() * 0.95,
+          alpha: bright ? 0.72 + rand() * 0.25 : 0.18 + rand() * 0.42,
+          speed: 0.6 + rand() * 1.6,
           phase: rand() * Math.PI * 2,
           color,
           bright
         });
       }
 
-      // Manchas suaves de nebulosa / banda galáctica
       nebulaClouds = [];
       const palettes = [
-        "rgba(76, 29, 149, 0.14)",
-        "rgba(30, 64, 175, 0.13)",
-        "rgba(131, 24, 67, 0.10)",
-        "rgba(15, 118, 110, 0.08)"
+        "rgba(76, 29, 149, 0.11)",
+        "rgba(30, 64, 175, 0.10)",
+        "rgba(131, 24, 67, 0.08)",
+        "rgba(15, 118, 110, 0.06)"
       ];
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 12; i++) {
         const u = rand();
-        const bandY = 0.54 - u * 0.36 + (rand() - 0.5) * 0.14;
+        const bandY = 0.52 - u * 0.34 + (rand() - 0.5) * 0.14;
         nebulaClouds.push({
           x: u,
-          y: Math.max(0.08, Math.min(0.68, bandY)),
-          rx: 0.14 + rand() * 0.20,
-          ry: 0.05 + rand() * 0.09,
+          y: Math.max(0.08, Math.min(0.66, bandY)),
+          rx: 0.15 + rand() * 0.20,
+          ry: 0.05 + rand() * 0.08,
           angle: -0.35 + (rand() - 0.5) * 0.35,
           color: palettes[i % palettes.length]
         });
@@ -110,18 +107,17 @@
 
     function drawGalaxySky(t) {
       const sky = ctx.createLinearGradient(0, 0, w * 0.2, h * 0.85);
-      sky.addColorStop(0, "#03040c");
-      sky.addColorStop(0.45, "#070b1d");
-      sky.addColorStop(0.8, "#06111c");
-      sky.addColorStop(1, "#020409");
+      sky.addColorStop(0, "#02030a");
+      sky.addColorStop(0.48, "#060a19");
+      sky.addColorStop(0.82, "#051019");
+      sky.addColorStop(1, "#020408");
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, w, h);
 
-      // Nebulosas de la galaxia
       ctx.save();
       ctx.globalCompositeOperation = "screen";
       for (const c of nebulaClouds) {
-        const driftX = Math.sin(t * 0.05 + c.x * 6) * w * 0.015;
+        const driftX = Math.sin(t * 0.05 + c.x * 6) * w * 0.012;
         ctx.save();
         ctx.translate(c.x * w + driftX, c.y * h);
         ctx.rotate(c.angle);
@@ -137,7 +133,6 @@
       }
       ctx.restore();
 
-      // Estrellas con parpadeo suave
       for (const s of stars) {
         const tw = 0.65 + 0.35 * Math.sin(t * s.speed + s.phase);
         const x = s.x * w;
@@ -148,85 +143,100 @@
         ctx.fill();
 
         if (s.bright) {
-          ctx.strokeStyle = `rgba(${s.color}, ${0.28 * tw})`;
+          ctx.strokeStyle = `rgba(${s.color}, ${0.24 * tw})`;
           ctx.lineWidth = 0.8;
           ctx.beginPath();
-          ctx.moveTo(x - s.r * 3.2, y);
-          ctx.lineTo(x + s.r * 3.2, y);
-          ctx.moveTo(x, y - s.r * 3.2);
-          ctx.lineTo(x, y + s.r * 3.2);
+          ctx.moveTo(x - s.r * 3, y);
+          ctx.lineTo(x + s.r * 3, y);
+          ctx.moveTo(x, y - s.r * 3);
+          ctx.lineTo(x, y + s.r * 3);
           ctx.stroke();
         }
       }
     }
 
-    // Dibuja cada aurora acotada en su propio tramo horizontal (sin cruzar todo el cielo)
-    function drawSeparatedAurora(t, cfg) {
-      const steps = 64;
+    // Cortina de aurora larga hacia arriba con rayos verticales y separación horizontal
+    function drawAuroraCurtain(t, cfg) {
+      const cols = 72;
       const startX = cfg.xStart * w;
       const endX = cfg.xEnd * w;
       const spanX = endX - startX;
       const baseY = cfg.baseY * h;
-      const amp = cfg.amp * h;
+      const rayHeight = cfg.rayHeight * h;
 
       ctx.save();
       ctx.globalCompositeOperation = "screen";
 
-      const passes = [
-        { width: cfg.thickness * 1.9, alpha: 0.12, blur: 32 },
-        { width: cfg.thickness * 0.95, alpha: 0.26, blur: 14 },
-        { width: cfg.thickness * 0.38, alpha: 0.48, blur: 5 }
-      ];
+      // Resplandor base de la cortina
+      for (let i = 0; i < cols; i++) {
+        const u = i / (cols - 1);
+        const x = startX + u * spanX;
+        const colW = (spanX / cols) * 1.45;
 
-      for (const p of passes) {
-        ctx.beginPath();
-        for (let i = 0; i <= steps; i++) {
-          const u = i / steps;
-          const x = startX + u * spanX;
-          const edgeEnvelope = Math.sin(u * Math.PI);
-          const wave =
-            Math.sin(u * cfg.freq + t * cfg.speed + cfg.phase) * 0.7 +
-            Math.cos(u * (cfg.freq * 1.8) - t * cfg.speed * 0.65 + cfg.phase) * 0.3;
-          const y = baseY + wave * amp * edgeEnvelope - edgeEnvelope * h * cfg.arch;
+        // Envolvente ancha para que no se corte en seco a los lados
+        const sideMask = Math.pow(Math.sin(u * Math.PI), 0.62);
+        if (sideMask < 0.03) continue;
 
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
+        const wave =
+          Math.sin(u * cfg.freq + t * cfg.speed + cfg.phase) * 0.65 +
+          Math.cos(u * (cfg.freq * 1.9) - t * cfg.speed * 0.72 + cfg.phase) * 0.35;
+        const bottomY = baseY + wave * h * cfg.amp;
 
-        const grad = ctx.createLinearGradient(startX, baseY - amp * 2, endX, baseY + amp * 1.5);
-        grad.addColorStop(0, "rgba(0,0,0,0)");
-        grad.addColorStop(0.22, cfg.edgeColor);
-        grad.addColorStop(0.5, cfg.coreColor);
-        grad.addColorStop(0.78, cfg.edgeColor);
-        grad.addColorStop(1, "rgba(0,0,0,0)");
+        // Rayos verticales variables a lo largo de la cortina
+        const rayPulse =
+          0.55 +
+          0.30 * Math.sin(u * 26.0 + t * cfg.speed * 1.6 + cfg.phase) +
+          0.15 * Math.cos(u * 47.0 - t * cfg.speed * 1.1);
+        const topY = bottomY - rayHeight * sideMask * (0.65 + 0.55 * rayPulse);
 
-        ctx.strokeStyle = grad;
-        ctx.lineWidth = p.width;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-        ctx.globalAlpha = p.alpha;
-        ctx.filter = `blur(${p.blur}px)`;
-        ctx.stroke();
+        const grad = ctx.createLinearGradient(x, bottomY, x, topY);
+        grad.addColorStop(0.0, "rgba(0, 0, 0, 0)");
+        grad.addColorStop(0.14, `rgba(${cfg.core}, ${0.82 * sideMask * rayPulse})`);
+        grad.addColorStop(0.45, `rgba(${cfg.mid}, ${0.46 * sideMask * rayPulse})`);
+        grad.addColorStop(0.78, `rgba(${cfg.top}, ${0.18 * sideMask})`);
+        grad.addColorStop(1.0, "rgba(0, 0, 0, 0)");
+
+        ctx.fillStyle = grad;
+        ctx.fillRect(x - colW * 0.5, topY, colW, bottomY - topY + h * 0.08);
       }
+
+      // Núcleo brillante ondulado en la parte baja de la cortina
+      ctx.beginPath();
+      for (let i = 0; i <= cols; i++) {
+        const u = i / cols;
+        const x = startX + u * spanX;
+        const sideMask = Math.pow(Math.sin(u * Math.PI), 0.75);
+        const wave =
+          Math.sin(u * cfg.freq + t * cfg.speed + cfg.phase) * 0.65 +
+          Math.cos(u * (cfg.freq * 1.9) - t * cfg.speed * 0.72 + cfg.phase) * 0.35;
+        const y = baseY + wave * h * cfg.amp;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = `rgba(${cfg.core}, 0.65)`;
+      ctx.lineWidth = cfg.coreWidth;
+      ctx.lineCap = "round";
+      ctx.filter = "blur(12px)";
+      ctx.stroke();
 
       ctx.restore();
     }
 
     function mountainY(u, layer) {
-      const base = layer === 0 ? h * 0.75 : h * 0.83;
-      const p1 = Math.sin(u * (layer === 0 ? 5.2 : 7.8) + layer * 2.1) * h * 0.055;
-      const p2 = Math.cos(u * (layer === 0 ? 13.0 : 19.0) - layer) * h * 0.025;
-      const p3 = Math.abs(Math.sin(u * (layer === 0 ? 3.1 : 4.6) + 0.7)) * h * 0.07;
+      const base = layer === 0 ? h * 0.77 : h * 0.84;
+      const p1 = Math.sin(u * (layer === 0 ? 5.2 : 7.8) + layer * 2.1) * h * 0.05;
+      const p2 = Math.cos(u * (layer === 0 ? 13.0 : 19.0) - layer) * h * 0.022;
+      const p3 = Math.abs(Math.sin(u * (layer === 0 ? 3.1 : 4.6) + 0.7)) * h * 0.065;
       return base - p3 + p1 + p2;
     }
 
     function drawMountains(t) {
-      const horizonGrad = ctx.createLinearGradient(0, h * 0.60, 0, h * 0.88);
+      const horizonGrad = ctx.createLinearGradient(0, h * 0.62, 0, h * 0.88);
       horizonGrad.addColorStop(0, "rgba(16, 185, 129, 0)");
-      horizonGrad.addColorStop(0.65, "rgba(20, 184, 166, 0.12)");
+      horizonGrad.addColorStop(0.65, "rgba(20, 184, 166, 0.14)");
       horizonGrad.addColorStop(1, "rgba(2, 4, 9, 0)");
       ctx.fillStyle = horizonGrad;
-      ctx.fillRect(0, h * 0.58, w, h * 0.32);
+      ctx.fillRect(0, h * 0.60, w, h * 0.30);
 
       ctx.beginPath();
       ctx.moveTo(0, h);
@@ -247,7 +257,7 @@
       }
       ctx.lineTo(w, h);
       ctx.closePath();
-      const mGrad = ctx.createLinearGradient(0, h * 0.73, 0, h);
+      const mGrad = ctx.createLinearGradient(0, h * 0.75, 0, h);
       mGrad.addColorStop(0, "#050912");
       mGrad.addColorStop(1, "#020307");
       ctx.fillStyle = mGrad;
@@ -267,49 +277,52 @@
 
       drawGalaxySky(t);
 
-      // 1. Aurora verde jade (izquierda)
-      drawSeparatedAurora(t, {
-        xStart: -0.04,
-        xEnd: 0.44,
-        baseY: 0.46,
-        amp: 0.09,
-        arch: 0.11,
-        freq: 3.1,
-        speed: 0.42,
-        phase: 0.3,
-        thickness: 78,
-        edgeColor: "rgba(16, 185, 129, 0.35)",
-        coreColor: "rgba(52, 211, 153, 0.9)"
-      });
-
-      // 2. Aurora cian/turquesa (centro-arriba, más atrás)
-      drawSeparatedAurora(t, {
-        xStart: 0.30,
-        xEnd: 0.70,
-        baseY: 0.27,
-        amp: 0.065,
-        arch: 0.07,
-        freq: 2.6,
-        speed: 0.28,
-        phase: 2.2,
-        thickness: 62,
-        edgeColor: "rgba(56, 189, 248, 0.25)",
-        coreColor: "rgba(45, 212, 191, 0.75)"
-      });
-
-      // 3. Aurora violeta/magenta (derecha)
-      drawSeparatedAurora(t, {
-        xStart: 0.56,
-        xEnd: 1.04,
-        baseY: 0.48,
-        amp: 0.095,
-        arch: 0.10,
+      // 1. Aurora verde jade (izquierda, cortina larga)
+      drawAuroraCurtain(t, {
+        xStart: -0.05,
+        xEnd: 0.46,
+        baseY: 0.62,
+        rayHeight: 0.52,
+        amp: 0.055,
         freq: 3.4,
+        speed: 0.42,
+        phase: 0.2,
+        coreWidth: 10,
+        core: "74, 255, 184",
+        mid: "16, 185, 129",
+        top: "6, 95, 70"
+      });
+
+      // 2. Aurora cian/turquesa (centro-atrás, más alta y separada)
+      drawAuroraCurtain(t, {
+        xStart: 0.31,
+        xEnd: 0.71,
+        baseY: 0.50,
+        rayHeight: 0.44,
+        amp: 0.04,
+        freq: 2.8,
+        speed: 0.30,
+        phase: 2.1,
+        coreWidth: 7,
+        core: "103, 232, 249",
+        mid: "20, 184, 166",
+        top: "30, 64, 175"
+      });
+
+      // 3. Aurora violeta/magenta (derecha, cortina larga)
+      drawAuroraCurtain(t, {
+        xStart: 0.56,
+        xEnd: 1.05,
+        baseY: 0.64,
+        rayHeight: 0.50,
+        amp: 0.055,
+        freq: 3.6,
         speed: 0.36,
-        phase: 4.1,
-        thickness: 76,
-        edgeColor: "rgba(168, 85, 247, 0.32)",
-        coreColor: "rgba(236, 72, 153, 0.85)"
+        phase: 4.0,
+        coreWidth: 10,
+        core: "244, 114, 182",
+        mid: "168, 85, 247",
+        top: "88, 28, 135"
       });
 
       drawMountains(t);
