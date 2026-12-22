@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aurora ASCII</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #04070d;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const ramp = " .:!lriYftVXZB8@";
+    const cycleSeconds = 16;
+
+    let cols = 140;
+    let rows = 60;
+    let cellW = 10;
+    let cellH = 14;
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      cellW = Math.max(7, Math.floor(window.innerWidth / 150));
+      cellH = Math.max(10, Math.floor(cellW * 1.45));
+      cols = Math.ceil(window.innerWidth / cellW);
+      rows = Math.ceil(window.innerHeight / cellH);
+      ctx.font = `${cellH}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      ctx.textBaseline = "top";
+    }
+
+    window.addEventListener("resize", resize);
+    resize();
+
+    function draw(now) {
+      const t = now / 1000;
+      const phase = ((t % cycleSeconds) / cycleSeconds) * Math.PI * 2;
+      const drift = Math.sin(phase) * 0.4;
+
+      ctx.fillStyle = "#04070d";
+      ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+
+      for (let r = 0; r < rows; r++) {
+        const ny = r / rows;
+        for (let c = 0; c < cols; c++) {
+          const nx = (c / cols) * 2 - 1;
+
+          // Montañas / valle abajo
+          const ridge = 0.80 - 0.08 * Math.abs(Math.sin(nx * 4.2 + 0.5)) - 0.04 * Math.cos(nx * 9);
+          if (ny > ridge) {
+            const fog = Math.max(0, 1 - (ny - ridge) * 12);
+            if (fog > 0.15) {
+              ctx.fillStyle = `rgba(25, 65, 75, ${fog * 0.7})`;
+              ctx.fillText(fog > 0.5 ? ":" : "#", c * cellW, r * cellH);
+            }
+            continue;
+          }
+
+          // Estrellas
+          const starSeed = Math.sin(c * 12.9898 + r * 78.233) * 43758.5453;
+          const starFrac = starSeed - Math.floor(starSeed);
+          if (ny < 0.55 && starFrac > 0.9965) {
+            const twinkle = 0.5 + 0.5 * Math.sin(phase * 3 + c);
+            ctx.fillStyle = `rgba(220, 245, 255, ${twinkle})`;
+            ctx.fillText("*", c * cellW, r * cellH);
+            continue;
+          }
+
+          // Cortinas de aurora (verde jade + morado)
+          const jade = Math.exp(-Math.pow((ny - (0.30 + 0.11 * Math.sin(nx * 3.1 + phase + drift))) * 6.5, 2));
+          const violet = Math.exp(-Math.pow((ny - (0.45 + 0.14 * Math.cos(nx * 2.5 - phase * 1.2))) * 5.2, 2));
+          const intensity = Math.min(1, jade * 0.85 + violet * 0.75);
+
+          if (intensity > 0.08) {
+            const idx = Math.min(ramp.length - 1, Math.floor(intensity * ramp.length));
+            const red = Math.min(255, Math.floor(violet * 230 + jade * 30));
+            const green = Math.min(255, Math.floor(jade * 245 + violet * 65));
+            const blue = Math.min(255, Math.floor(jade * 165 + violet * 240));
+            ctx.fillStyle = `rgb(${red},${green},${blue})`;
+            ctx.fillText(ramp[idx], c * cellW, r * cellH);
+          }
+        }
+      }
+
+      requestAnimationFrame(draw);
+    }
+
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
