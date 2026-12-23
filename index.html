@@ -95,6 +95,8 @@
     let sunRays = [];
     let gardenBokeh = [];
     let gardenHills = [];
+    let fieldFlowers = [];
+    let grassTufts = [];
     let stems = [];
     let foliage = [];
     let fillerDots = [];
@@ -179,15 +181,65 @@
         { yBase: height * 0.79, amp: height * 0.032, freq: 0.006, color: '#223623', speed: 0.35 },
         { yBase: height * 0.90, amp: height * 0.024, freq: 0.009, color: '#112114', speed: 0.5 }
       ];
+
+      const flowerPalette = [
+        { color: '#fff4d2', glyph: '*' },
+        { color: '#f8bfd2', glyph: '+' },
+        { color: '#ffd478', glyph: '·' },
+        { color: '#e6d8ff', glyph: ';' },
+        { color: '#ffe5e0', glyph: ':' }
+      ];
+
+      fieldFlowers = [];
+      const totalFlowers = Math.min(220, Math.max(95, Math.round((width * height) / 7200)));
+      for (let i = 0; i < totalFlowers; i++) {
+        const depth = Math.pow(Math.random(), 0.78);
+        const y = height * (0.66 + depth * 0.33);
+        const x = rand(0, width);
+        const distFromCenter = Math.abs(x - width * 0.5) / (width * 0.5);
+        // Deja un claro sutil justo detrás del ramo para no saturar el centro
+        const centerFade = distFromCenter < 0.22 && y > height * 0.72 ? 0.38 : 1;
+        const pal = flowerPalette[(Math.random() * flowerPalette.length) | 0];
+        const size = (1.3 + depth * 2.3) * Math.max(0.75, scale);
+
+        fieldFlowers.push({
+          x,
+          y,
+          depth,
+          size,
+          stemH: (6 + depth * 18) * Math.max(0.75, scale),
+          swayPhase: rand(0, Math.PI * 2),
+          swayAmp: (1.2 + depth * 4.2) * Math.max(0.7, scale),
+          twinklePhase: rand(0, Math.PI * 2),
+          asGlyph: depth > 0.35 && Math.random() < 0.45,
+          glyph: pal.glyph,
+          color: pal.color,
+          alpha: (0.42 + depth * 0.48) * centerFade
+        });
+      }
+      fieldFlowers.sort((a, b) => a.depth - b.depth);
+
+      grassTufts = [];
+      const tuftCount = Math.round(width / 18);
+      for (let i = 0; i < tuftCount; i++) {
+        const depth = Math.random();
+        grassTufts.push({
+          x: rand(0, width),
+          y: height * (0.76 + depth * 0.24),
+          h: (12 + depth * 26) * Math.max(0.75, scale),
+          blades: 3 + ((Math.random() * 3) | 0),
+          hue: rand(88, 126),
+          light: 18 + depth * 18,
+          phase: rand(0, Math.PI * 2),
+          alpha: 0.35 + depth * 0.45
+        });
+      }
     }
 
-    // 6 tépalos largos y definidos: corona externa detrás, interna encima, nervadura y bordes nítidos
     function generateLilyPoints(radius, palette) {
       const pts = [];
       const filaments = [];
       const petals = 6;
-
-      // Ordenar por profundidad: tépalos externos (1, 3, 5) primero, internos (0, 2, 4) encima
       const order = [1, 3, 5, 0, 2, 4];
 
       for (const p of order) {
@@ -200,7 +252,6 @@
         const cos = Math.cos(angle);
         const sin = Math.sin(angle);
 
-        // Perfil lanceolado largo: base angosta, ancho máximo en ~0.54, punta afilada
         const halfWidthAt = (u) => {
           const lance = Math.pow(Math.sin(Math.pow(u, 0.85) * Math.PI), 1.06);
           const taper = 1 - 0.16 * u * u;
@@ -224,7 +275,6 @@
           return `hsl(348, 7%, ${84 + (1 - edgeRatio) * 14 + depthShade}%)`;
         };
 
-        // 1) Relleno longitudinal escalonado (evita manchas amorfas)
         const rows = 26;
         for (let r = 1; r < rows; r++) {
           const u = r / rows;
@@ -259,7 +309,6 @@
           }
         }
 
-        // 2) Bordes definidos de cada pétalo
         for (const side of [-1, 1]) {
           for (let k = 0; k <= 34; k++) {
             const u = k / 34;
@@ -282,7 +331,6 @@
           }
         }
 
-        // 3) Nervadura central bien marcada
         for (let k = 1; k <= 20; k++) {
           const u = k / 21;
           const recurveY = Math.pow(u, 2.8) * tipRecurve;
@@ -303,7 +351,6 @@
         }
       }
 
-      // 6 estambres largos entre los pétalos con anteras
       for (let s = 0; s < 6; s++) {
         const ang = (s / 6) * Math.PI * 2 - Math.PI / 3;
         const len = radius * 0.64;
@@ -592,6 +639,50 @@
         ctx.closePath();
         ctx.fill();
       }
+
+      // Briznas de pasto y campo floreado en el fondo
+      ctx.lineCap = 'round';
+      for (const g of grassTufts) {
+        const sway = Math.sin(t * 1.3 + g.phase) * (2.5 + g.h * 0.12);
+        ctx.strokeStyle = `hsla(${g.hue}, 44%, ${g.light}%, ${g.alpha})`;
+        ctx.lineWidth = 1.2;
+        for (let b = 0; b < g.blades; b++) {
+          const offset = (b - (g.blades - 1) / 2) * 3.5;
+          const bh = g.h * (0.75 + (b % 2) * 0.25);
+          ctx.beginPath();
+          ctx.moveTo(g.x + offset, g.y);
+          ctx.quadraticCurveTo(g.x + offset + sway * 0.5, g.y - bh * 0.6, g.x + offset + sway, g.y - bh);
+          ctx.stroke();
+        }
+      }
+
+      ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const f of fieldFlowers) {
+        const sway = Math.sin(t * 1.2 + f.swayPhase) * f.swayAmp;
+        const twinkle = 0.78 + 0.22 * Math.sin(t * 2.4 + f.twinklePhase);
+        const fx = f.x + sway;
+        const fy = f.y;
+
+        ctx.strokeStyle = `rgba(92, 134, 86, ${f.alpha * 0.55})`;
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.y + f.stemH);
+        ctx.lineTo(fx, fy);
+        ctx.stroke();
+
+        ctx.fillStyle = f.color;
+        ctx.globalAlpha = f.alpha * twinkle;
+        if (f.asGlyph) {
+          ctx.fillText(f.glyph, fx, fy);
+        } else {
+          ctx.beginPath();
+          ctx.arc(fx, fy, f.size * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
 
       for (const b of gardenBokeh) {
         const pulse = 0.85 + 0.15 * Math.sin(t * b.speed + b.phase);
