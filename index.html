@@ -181,119 +181,151 @@
       ];
     }
 
-    // Lirio consistente y denso: 6 tépalos con contorno continuo, nervadura central y estambres
-    function generateLilyPoints(radius, petals, palette) {
+    // Lirio orgánico: 6 tépalos en dos coronas con curva en S, punta doblada y escorzo suave
+    function generateLilyPoints(radius, petals, palette, tiltX = 1, tiltY = 0.88) {
       const pts = [];
       const filaments = [];
 
-      function petalPoint(u, vSigned, lenScale, maxWidth, curl) {
-        const env = Math.pow(Math.sin(Math.pow(u, 0.74) * Math.PI), 1.12) * (1 - 0.25 * Math.pow(u, 3));
-        const bend = Math.pow(u, 2.15) * radius * curl;
-        return {
-          lx: u * radius * lenScale,
-          ly: vSigned * maxWidth * env + bend
-        };
-      }
-
+      const petalSpecs = [];
       for (let p = 0; p < petals; p++) {
         const isInner = p % 2 === 0;
-        const baseAngle = (p / petals) * Math.PI * 2;
-        const lenScale = isInner ? 1.06 : 0.95;
-        const maxWidth = radius * (isInner ? 0.36 : 0.32);
-        const curl = isInner ? 0.09 : -0.09;
-        const cos = Math.cos(baseAngle);
-        const sin = Math.sin(baseAngle);
+        const baseAngle = (p / petals) * Math.PI * 2 + rand(-0.14, 0.14);
+        petalSpecs.push({
+          angle: baseAngle,
+          lenScale: (isInner ? rand(1.04, 1.16) : rand(0.88, 1.02)),
+          widthScale: (isInner ? rand(0.34, 0.42) : rand(0.28, 0.36)),
+          curlDir: (p % 2 === 0 ? 1 : -1) * rand(0.55, 1.0),
+          wavePhase: rand(0, Math.PI * 2),
+          depth: isInner ? 1 : 0.72
+        });
+      }
 
-        const baseColor = (u, veinFactor) => {
+      // Dibujar corona trasera primero y frontal encima para evitar rigidez simétrica
+      petalSpecs.sort((a, b) => a.depth - b.depth);
+
+      function petalCurve(u, vSigned, spec) {
+        // Perfil lanceolado asimétrico: base estrecha, ensanche suave, punta afilada
+        const widthProfile =
+          Math.pow(Math.sin(Math.pow(u, 0.68) * Math.PI), 1.08) *
+          (1 - 0.34 * Math.pow(u, 2.6)) *
+          (1 + 0.08 * Math.sin(u * Math.PI * 2 + spec.wavePhase));
+
+        // Curva en S: se abre y en la punta dobla hacia el lado
+        const sCurve =
+          spec.curlDir *
+          (Math.pow(u, 2.4) * radius * 0.24 - Math.pow(u, 4.2) * radius * 0.09);
+
+        // Ligero acortamiento radial cuando el pétalo se recurva al final
+        const foreshorten = 1 - 0.12 * Math.pow(u, 3.2);
+
+        const lx = u * radius * spec.lenScale * foreshorten;
+        const ly = vSigned * radius * spec.widthScale * widthProfile + sCurve;
+        return { lx, ly };
+      }
+
+      for (const spec of petalSpecs) {
+        const cos = Math.cos(spec.angle);
+        const sin = Math.sin(spec.angle);
+
+        const toWorld = (lx, ly) => {
+          const rx = lx * cos - ly * sin;
+          const ry = lx * sin + ly * cos;
+          return { x: rx * tiltX, y: ry * tiltY };
+        };
+
+        const colorAt = (u, veinFactor, edgeFactor) => {
           if (u < 0.16) {
-            return `hsl(${82 + veinFactor * 12}, 58%, ${48 + veinFactor * 12}%)`;
+            return `hsl(${80 + veinFactor * 14}, 58%, ${46 + veinFactor * 14}%)`;
           }
           if (palette === 'pink') {
             const tip = clamp01((u - 0.16) / 0.84);
-            return `hsl(${341 + veinFactor * 5}, ${76 - tip * 24 - veinFactor * 10}%, ${60 + tip * 26 + veinFactor * 9}%)`;
+            const shade = edgeFactor * 10;
+            return `hsl(${339 + veinFactor * 7 - shade * 0.4}, ${78 - tip * 26 - veinFactor * 8}%, ${58 + tip * 28 + veinFactor * 9 - shade * 0.5}%)`;
           }
           if (palette === 'blush') {
-            return `hsl(${345 + veinFactor * 6}, ${36 - u * 14}%, ${78 + u * 17 + veinFactor * 4}%)`;
+            return `hsl(${344 + veinFactor * 7}, ${38 - u * 16}%, ${76 + u * 19 + veinFactor * 4}%)`;
           }
-          return `hsl(348, ${6 + veinFactor * 8}%, ${85 + veinFactor * 13}%)`;
+          return `hsl(348, ${6 + veinFactor * 8}%, ${84 + veinFactor * 14}%)`;
         };
 
-        // Relleno denso del pétalo
-        const samples = 210;
+        // Relleno orgánico (más denso cerca de la garganta y nervadura)
+        const samples = 215;
         for (let i = 0; i < samples; i++) {
-          const u = Math.pow(Math.random(), 0.86);
-          const vSigned = (Math.random() - 0.5) * 2;
-          const { lx, ly } = petalPoint(u, vSigned, lenScale, maxWidth, curl);
-          const x = lx * cos - ly * sin;
-          const y = lx * sin + ly * cos;
+          const u = Math.pow(Math.random(), 0.88);
+          const vSigned = (Math.random() - 0.5) * 2 + Math.sin(u * Math.PI) * spec.curlDir * 0.06;
+          const { lx, ly } = petalCurve(u, vSigned, spec);
+          const { x, y } = toWorld(lx, ly);
 
-          const edgeFactor = Math.abs(vSigned);
-          const veinFactor = 1 - Math.min(1, edgeFactor * 1.45);
-          const isSpeck = palette !== 'white' && u > 0.22 && u < 0.56 && edgeFactor < 0.55 && Math.random() < 0.045;
+          const edgeFactor = Math.min(1, Math.abs(vSigned));
+          const veinFactor = 1 - Math.min(1, edgeFactor * 1.5);
+          const isSpeck =
+            palette !== 'white' &&
+            u > 0.20 &&
+            u < 0.58 &&
+            edgeFactor < 0.52 &&
+            Math.random() < 0.05;
 
           pts.push({
             x,
             y,
             u,
-            size: isSpeck ? 1.35 : rand(1.45, 2.35),
+            size: isSpeck ? 1.3 : rand(1.35, 2.25),
             glyph: pick(GLYPHS),
-            asGlyph: !isSpeck && Math.random() < 0.22,
-            color: isSpeck ? '#6e2340' : baseColor(u, veinFactor)
+            asGlyph: !isSpeck && Math.random() < 0.24,
+            color: isSpeck ? '#6e2340' : colorAt(u, veinFactor, edgeFactor)
           });
         }
 
-        // Borde continuo (izquierda y derecha) para que la silueta no se pierda
+        // Borde recurvado continuo
         for (const side of [-1, 1]) {
-          for (let k = 0; k <= 26; k++) {
-            const u = k / 26;
-            const { lx, ly } = petalPoint(u, side, lenScale, maxWidth, curl);
-            const x = lx * cos - ly * sin;
-            const y = lx * sin + ly * cos;
+          for (let k = 0; k <= 28; k++) {
+            const u = k / 28;
+            const { lx, ly } = petalCurve(u, side, spec);
+            const { x, y } = toWorld(lx, ly);
             pts.push({
               x,
               y,
               u,
-              size: 1.55,
-              glyph: ':',
+              size: 1.5,
+              glyph: u > 0.82 ? '~' : ':',
               asGlyph: k % 3 === 0,
-              color: palette === 'pink' ? '#c95681' : (palette === 'blush' ? '#cfa2b2' : '#d8ced2')
+              color: palette === 'pink' ? '#c5527d' : (palette === 'blush' ? '#cca0b0' : '#d5cbd0')
             });
           }
         }
 
-        // Nervadura central
-        for (let k = 1; k <= 16; k++) {
-          const u = k / 17;
-          const { lx, ly } = petalPoint(u, 0, lenScale, maxWidth, curl);
-          const x = lx * cos - ly * sin;
-          const y = lx * sin + ly * cos;
+        // Nervadura central suave
+        for (let k = 1; k <= 17; k++) {
+          const u = k / 18;
+          const { lx, ly } = petalCurve(u, 0, spec);
+          const { x, y } = toWorld(lx, ly);
           pts.push({
             x,
             y,
             u,
-            size: 1.4,
+            size: 1.35,
             glyph: '+',
             asGlyph: false,
-            color: u < 0.2 ? '#c5dc75' : '#fff6fa'
+            color: u < 0.2 ? '#c4dc74' : '#fff6fa'
           });
         }
       }
 
-      // 6 estambres con filamentos visibles y anteras
+      // 6 estambres curvos y asimétricos con anteras
       for (let s = 0; s < 6; s++) {
-        const ang = (s / 6) * Math.PI * 2 + 0.26;
-        const len = radius * 0.56;
-        const curve = (s % 2 === 0 ? 1 : -1) * 0.16;
+        const ang = (s / 6) * Math.PI * 2 + rand(0.14, 0.36);
+        const len = radius * rand(0.48, 0.65);
+        const curve = (s % 2 === 0 ? 1 : -1) * rand(0.14, 0.28);
 
         for (let k = 1; k <= 10; k++) {
           const t = k / 10;
           const r = t * len;
           const a = ang + t * t * curve;
           pts.push({
-            x: Math.cos(a) * r,
-            y: Math.sin(a) * r,
+            x: Math.cos(a) * r * tiltX,
+            y: Math.sin(a) * r * tiltY,
             u: 0.12 + t * 0.3,
-            size: 1.35,
+            size: 1.3,
             glyph: '.',
             asGlyph: false,
             color: '#e6efad'
@@ -302,9 +334,9 @@
 
         const tipAng = ang + curve;
         filaments.push({
-          x: Math.cos(tipAng) * len,
-          y: Math.sin(tipAng) * len,
-          angle: tipAng + Math.PI / 2,
+          x: Math.cos(tipAng) * len * tiltX,
+          y: Math.sin(tipAng) * len * tiltY,
+          angle: tipAng + Math.PI / 2 + rand(-0.25, 0.25),
           color: s % 2 === 0 ? '#a83c28' : '#e8b838'
         });
       }
@@ -374,16 +406,13 @@
         s
       };
 
-      // 3 niveles escalonados y claros, todos por encima del papel frontal
       const stemSpecs = [
-        // Nivel alto (corona)
         { layer: 0, dx: -0.125, h: 0.41, r: 34, pal: 'pink', kind: 'lily' },
         { layer: 0, dx: -0.062, h: 0.46, r: 38, pal: 'white', kind: 'lily' },
         { layer: 0, dx:  0.000, h: 0.50, r: 41, pal: 'pink', kind: 'lily' },
         { layer: 0, dx:  0.064, h: 0.46, r: 38, pal: 'blush', kind: 'lily' },
         { layer: 0, dx:  0.128, h: 0.41, r: 34, pal: 'pink', kind: 'lily' },
 
-        // Nivel intermedio
         { layer: 1, dx: -0.162, h: 0.31, r: 32, pal: 'blush', kind: 'lily' },
         { layer: 1, dx: -0.094, h: 0.34, r: 36, pal: 'pink', kind: 'lily' },
         { layer: 1, dx: -0.032, h: 0.36, r: 37, pal: 'white', kind: 'lily' },
@@ -391,7 +420,6 @@
         { layer: 1, dx:  0.098, h: 0.34, r: 36, pal: 'white', kind: 'lily' },
         { layer: 1, dx:  0.164, h: 0.31, r: 32, pal: 'pink', kind: 'lily' },
 
-        // Nivel frontal y bordes (aún por encima del borde del cono)
         { layer: 2, dx: -0.185, h: 0.25, r: 21, pal: 'pink', kind: 'bud' },
         { layer: 2, dx: -0.115, h: 0.24, r: 32, pal: 'white', kind: 'lily' },
         { layer: 2, dx: -0.040, h: 0.23, r: 34, pal: 'pink', kind: 'lily' },
@@ -408,7 +436,6 @@
           x: centerX + spec.dx * Math.min(width, 1200) * 0.42,
           y: tieY - spec.h * height * 0.56
         };
-        // Todos nacen desde la base inferior del ramo y pasan por el lazo
         const p0 = {
           x: centerX + spec.dx * 48 * s,
           y: bottomY
@@ -490,14 +517,18 @@
             isPink: spec.pal === 'pink'
           });
         } else {
-          const lilyData = generateLilyPoints(spec.r * s, 6, spec.pal);
+          // Escorzo leve según qué tan lejos del centro esté el lirio
+          const sideTilt = Math.abs(spec.dx) * 1.25;
+          const tiltX = 1 - sideTilt * 0.12;
+          const tiltY = 0.92 - sideTilt * 0.18 + spec.layer * 0.04;
+          const lilyData = generateLilyPoints(spec.r * s, 6, spec.pal, tiltX, tiltY);
           lilies.push({
             layer: spec.layer,
             stemIndex: idx,
             x: p2.x,
             y: p2.y,
             radius: spec.r * s,
-            rotation: (idx * 0.62) % (Math.PI * 2),
+            rotation: (idx * 0.62 + rand(-0.18, 0.18)) % (Math.PI * 2),
             delay: delay + duration * 0.72,
             duration: 1.25,
             points: lilyData.pts,
@@ -637,7 +668,6 @@
       ctx.save();
       ctx.translate(cx + sway, 0);
 
-      // Cono frontal bajo: abraza los tallos sin tapar las cabezas de las flores
       const gLeft = ctx.createLinearGradient(-midHalfW, cuffY, 0, tieY);
       gLeft.addColorStop(0, '#faefe6');
       gLeft.addColorStop(1, '#e7cfc0');
