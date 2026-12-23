@@ -181,7 +181,6 @@
       ];
     }
 
-    // Silueta lanceolada y recurvada de lirio (6 tépalos alternados en profundidad)
     function generateLilyPoints(radius, petals, palette) {
       const pts = [];
       const filaments = [];
@@ -196,14 +195,12 @@
         const cos = Math.cos(baseAngle);
         const sin = Math.sin(baseAngle);
 
-        // 1) Cuerpo y nervadura del pétalo con punta afilada
         const samples = 135;
         for (let i = 0; i < samples; i++) {
-          const u = Math.pow(Math.random(), 0.85); // 0 = base, 1 = punta
+          const u = Math.pow(Math.random(), 0.85);
           const env = Math.pow(Math.sin(Math.pow(u, 0.72) * Math.PI), 1.18) * (1 - 0.32 * Math.pow(u, 3));
           const v = (Math.random() - 0.5) * 2;
 
-          // Curvatura lateral suave hacia el final del pétalo
           const bend = Math.pow(u, 2.2) * radius * curl;
           const lx = u * radius * lenScale;
           const ly = v * maxWidth * env + bend;
@@ -216,7 +213,6 @@
 
           let color;
           if (u < 0.17) {
-            // Garganta verde lima / amarillenta del lirio
             color = `hsl(${rand(76, 96)}, 58%, ${rand(44, 62)}%)`;
           } else if (palette === 'pink') {
             const tipBlend = clamp01((u - 0.17) / 0.83);
@@ -255,7 +251,6 @@
         }
       }
 
-      // 2) 6 estambres largos y curvos con anteras (muy característicos del lirio)
       for (let s = 0; s < 6; s++) {
         const ang = (s / 6) * Math.PI * 2 + 0.26;
         const len = radius * rand(0.46, 0.62);
@@ -335,61 +330,62 @@
       const scale = Math.min(width / 980, height / 640);
       const s = Math.max(0.75, scale);
       const centerX = width * 0.5;
-      const tieY = height * 0.74;
+      const tieY = height * 0.76;
       const bottomY = height * 0.96;
 
       wrap = {
         cx: centerX,
         tieY,
         bottomY,
-        topY: height * 0.38,
-        topHalfW: 195 * s,
-        midHalfW: 120 * s,
+        topY: height * 0.35,
+        topHalfW: 215 * s,
+        midHalfW: 132 * s,
         tieHalfW: 26 * s,
         bottomHalfW: 44 * s,
         ribbonW: 22 * s,
         s
       };
 
+      // Escalonado en 3 alturas claras: alto (pero contenido), intermedio y frente
       const stemSpecs = [
-        { layer: 0, dx: -0.105, h: 0.32, r: 36, pal: 'pink', kind: 'lily' },
-        { layer: 0, dx: -0.068, h: 0.36, r: 39, pal: 'white', kind: 'lily' },
-        { layer: 0, dx: -0.032, h: 0.39, r: 42, pal: 'blush', kind: 'lily' },
-        { layer: 0, dx:  0.002, h: 0.41, r: 44, pal: 'pink', kind: 'lily' },
-        { layer: 0, dx:  0.036, h: 0.39, r: 42, pal: 'white', kind: 'lily' },
-        { layer: 0, dx:  0.072, h: 0.36, r: 39, pal: 'blush', kind: 'lily' },
-        { layer: 0, dx:  0.108, h: 0.32, r: 36, pal: 'pink', kind: 'lily' },
+        // Nivel alto (corona del ramo, bien espaciado)
+        { layer: 0, dx: -0.125, h: 0.39, r: 34, pal: 'pink', kind: 'lily' },
+        { layer: 0, dx: -0.062, h: 0.44, r: 38, pal: 'white', kind: 'lily' },
+        { layer: 0, dx:  0.000, h: 0.48, r: 41, pal: 'pink', kind: 'lily' },
+        { layer: 0, dx:  0.064, h: 0.44, r: 38, pal: 'blush', kind: 'lily' },
+        { layer: 0, dx:  0.128, h: 0.39, r: 34, pal: 'pink', kind: 'lily' },
 
-        { layer: 1, dx: -0.125, h: 0.25, r: 34, pal: 'blush', kind: 'lily' },
-        { layer: 1, dx: -0.085, h: 0.28, r: 38, pal: 'pink', kind: 'lily' },
-        { layer: 1, dx: -0.045, h: 0.30, r: 40, pal: 'white', kind: 'lily' },
-        { layer: 1, dx: -0.005, h: 0.31, r: 42, pal: 'pink', kind: 'lily' },
-        { layer: 1, dx:  0.035, h: 0.30, r: 40, pal: 'blush', kind: 'lily' },
-        { layer: 1, dx:  0.075, h: 0.28, r: 38, pal: 'white', kind: 'lily' },
-        { layer: 1, dx:  0.115, h: 0.26, r: 36, pal: 'pink', kind: 'lily' },
+        // Nivel intermedio (huecos alternados entre los altos)
+        { layer: 1, dx: -0.165, h: 0.29, r: 32, pal: 'blush', kind: 'lily' },
+        { layer: 1, dx: -0.095, h: 0.32, r: 36, pal: 'pink', kind: 'lily' },
+        { layer: 1, dx: -0.032, h: 0.34, r: 37, pal: 'white', kind: 'lily' },
+        { layer: 1, dx:  0.034, h: 0.34, r: 37, pal: 'blush', kind: 'lily' },
+        { layer: 1, dx:  0.098, h: 0.32, r: 36, pal: 'white', kind: 'lily' },
+        { layer: 1, dx:  0.166, h: 0.29, r: 32, pal: 'pink', kind: 'lily' },
 
-        { layer: 2, dx: -0.135, h: 0.22, r: 22, pal: 'pink', kind: 'bud' },
-        { layer: 2, dx: -0.082, h: 0.21, r: 36, pal: 'white', kind: 'lily' },
-        { layer: 2, dx: -0.030, h: 0.22, r: 38, pal: 'pink', kind: 'lily' },
-        { layer: 2, dx:  0.024, h: 0.22, r: 38, pal: 'blush', kind: 'lily' },
-        { layer: 2, dx:  0.078, h: 0.21, r: 36, pal: 'pink', kind: 'lily' },
-        { layer: 2, dx:  0.135, h: 0.22, r: 22, pal: 'pink', kind: 'bud' }
+        // Nivel frontal y bordes (más bajo para no tapar el intermedio)
+        { layer: 2, dx: -0.195, h: 0.22, r: 21, pal: 'pink', kind: 'bud' },
+        { layer: 2, dx: -0.122, h: 0.20, r: 32, pal: 'white', kind: 'lily' },
+        { layer: 2, dx: -0.042, h: 0.18, r: 34, pal: 'pink', kind: 'lily' },
+        { layer: 2, dx:  0.044, h: 0.18, r: 34, pal: 'blush', kind: 'lily' },
+        { layer: 2, dx:  0.124, h: 0.20, r: 32, pal: 'pink', kind: 'lily' },
+        { layer: 2, dx:  0.196, h: 0.22, r: 21, pal: 'pink', kind: 'bud' }
       ];
 
       stemSpecs.forEach((spec, idx) => {
-        const endX = centerX + spec.dx * Math.min(width, 1180);
+        const endX = centerX + spec.dx * Math.min(width, 1220);
         const endY = tieY - spec.h * height;
         const p2 = { x: endX, y: endY };
         const p1 = {
-          x: centerX + spec.dx * Math.min(width, 1180) * 0.42,
-          y: tieY - spec.h * height * 0.55
+          x: centerX + spec.dx * Math.min(width, 1220) * 0.44,
+          y: tieY - spec.h * height * 0.56
         };
         const p0 = {
-          x: centerX + spec.dx * 120 * s,
+          x: centerX + spec.dx * 115 * s,
           y: tieY + 18 * s
         };
 
-        const delay = 0.08 + spec.layer * 0.16 + Math.abs(spec.dx) * 0.5;
+        const delay = 0.08 + spec.layer * 0.18 + Math.abs(spec.dx) * 0.45;
         const duration = 1.2;
 
         stems.push({
@@ -401,7 +397,7 @@
           duration,
           hue: rand(96, 122),
           width: (2.9 - spec.layer * 0.3) * s,
-          swayAmp: (0.8 + Math.abs(spec.dx) * 6.0) * s,
+          swayAmp: (0.8 + Math.abs(spec.dx) * 5.5) * s,
           swayPhase: idx * 0.55
         });
 
@@ -410,19 +406,19 @@
           const lt = 0.42 + k * 0.18;
           const pos = quadBezier(p0, p1, p2, lt);
           const dir = (k % 2 === 0 ? -1 : 1) * (spec.dx < 0 ? 1 : (spec.dx > 0 ? -1 : 1));
-          const len = (24 + (leafCount - k) * 5) * s;
+          const len = (22 + (leafCount - k) * 4.5) * s;
           const angle = -Math.PI / 2 + dir * (0.48 + k * 0.16);
 
           const dots = [];
-          for (let d = 0; d < 11; d++) {
-            const u = (d + 0.5) / 11;
+          for (let d = 0; d < 10; d++) {
+            const u = (d + 0.5) / 10;
             const env = Math.sin(u * Math.PI);
             dots.push({
               lx: u * len,
-              ly: (d % 2 === 0 ? 1 : -1) * len * 0.15 * env,
+              ly: (d % 2 === 0 ? 1 : -1) * len * 0.14 * env,
               glyph: pick(GLYPHS),
               asGlyph: d % 2 === 0,
-              r: 1.75 * s,
+              r: 1.7 * s,
               light: 24 + u * 16
             });
           }
@@ -448,7 +444,7 @@
             gt,
             x: gPos.x + (g === 0 ? -11 : 11) * s,
             y: gPos.y + 3 * s,
-            r: 1.65 * s,
+            r: 1.6 * s,
             delay: delay + duration * 0.76,
             phase: idx + g * 1.4
           });
@@ -459,7 +455,7 @@
             stemIndex: idx,
             x: p2.x,
             y: p2.y - 6 * s,
-            angle: spec.dx * 2.4,
+            angle: spec.dx * 2.2,
             len: spec.r * s,
             delay: delay + duration * 0.68,
             isPink: spec.pal === 'pink'
@@ -865,7 +861,6 @@
           }
         }
 
-        // Anteras de los estambres
         if (p > 0.45) {
           const ap = easeOutCubic((p - 0.45) / 0.55);
           for (const fil of l.filaments) {
