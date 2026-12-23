@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ASCII Lilies — Garden Bouquet</title>
+  <title>ASCII Lilies — Golden Garden</title>
   <style>
     * {
       box-sizing: border-box;
@@ -14,38 +14,23 @@
     html, body {
       width: 100%;
       height: 100%;
-      background: #090c0a;
-      display: grid;
-      place-items: center;
+      background: #1a1210;
       overflow: hidden;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
 
-    .frame {
-      position: relative;
-      width: min(94vw, 820px);
-      aspect-ratio: 16 / 10;
-      background: #060b07;
-      border: 1px solid #2b332d;
-      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.8);
-      overflow: hidden;
-      cursor: pointer;
-    }
-
     canvas {
       display: block;
-      width: 100%;
-      height: 100%;
+      width: 100vw;
+      height: 100vh;
+      cursor: pointer;
     }
   </style>
 </head>
 <body>
-  <div class="frame" title="Haz clic para reiniciar">
-    <canvas id="scene"></canvas>
-  </div>
+  <canvas id="scene" title="Haz clic para reiniciar"></canvas>
 
   <script>
-    const frame = document.querySelector('.frame');
     const canvas = document.getElementById('scene');
     const ctx = canvas.getContext('2d');
 
@@ -57,6 +42,8 @@
     let startTime = 0;
     let rafId = null;
 
+    let clouds = [];
+    let sunRays = [];
     let gardenBokeh = [];
     let gardenHills = [];
     let stems = [];
@@ -64,6 +51,7 @@
     let fillerDots = [];
     let buds = [];
     let lilies = [];
+    let butterflies = [];
 
     function rand(min, max) {
       return Math.random() * (max - min) + min;
@@ -96,35 +84,59 @@
     }
 
     function resize() {
-      const rect = frame.getBoundingClientRect();
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = Math.max(320, rect.width);
-      height = Math.max(200, rect.height);
+      width = Math.max(320, window.innerWidth);
+      height = Math.max(240, window.innerHeight);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    function buildGardenBackdrop() {
+    function buildSkyAndGarden() {
+      const scale = Math.min(width / 1100, height / 700);
+
+      clouds = [];
+      for (let i = 0; i < 8; i++) {
+        clouds.push({
+          x: rand(-0.1, 1.1) * width,
+          y: rand(0.06, 0.34) * height,
+          rx: rand(90, 210) * Math.max(0.75, scale),
+          ry: rand(22, 48) * Math.max(0.75, scale),
+          speed: rand(4, 13),
+          alpha: rand(0.14, 0.32),
+          tint: i % 2 === 0 ? '255, 214, 170' : '255, 179, 156'
+        });
+      }
+
+      sunRays = [];
+      for (let i = 0; i < 7; i++) {
+        sunRays.push({
+          angle: rand(-0.55, 0.35),
+          spread: rand(0.03, 0.08),
+          alpha: rand(0.03, 0.075),
+          phase: rand(0, Math.PI * 2)
+        });
+      }
+
       gardenBokeh = [];
-      for (let i = 0; i < 34; i++) {
+      for (let i = 0; i < 46; i++) {
         gardenBokeh.push({
-          x: rand(0.04, 0.96) * width,
-          y: rand(0.06, 0.78) * height,
-          r: rand(10, 46) * Math.min(width / 800, height / 500),
-          hue: rand(65, 138),
-          sat: rand(35, 65),
-          light: rand(26, 58),
-          alpha: rand(0.05, 0.16),
+          x: rand(0.02, 0.98) * width,
+          y: rand(0.28, 0.92) * height,
+          r: rand(14, 62) * Math.max(0.7, scale),
+          hue: rand(35, 128),
+          sat: rand(42, 72),
+          light: rand(45, 72),
+          alpha: rand(0.06, 0.18),
           phase: rand(0, Math.PI * 2),
-          speed: rand(0.4, 1.1)
+          speed: rand(0.35, 1.0)
         });
       }
 
       gardenHills = [
-        { yBase: height * 0.72, amp: height * 0.09, freq: 0.008, color: '#0d1b12' },
-        { yBase: height * 0.81, amp: height * 0.07, freq: 0.013, color: '#09140d' },
-        { yBase: height * 0.90, amp: height * 0.05, freq: 0.019, color: '#050c07' }
+        { yBase: height * 0.62, amp: height * 0.065, freq: 0.0045, color: '#3b4e34', speed: 0.25 },
+        { yBase: height * 0.74, amp: height * 0.055, freq: 0.007, color: '#223623', speed: 0.4 },
+        { yBase: height * 0.87, amp: height * 0.045, freq: 0.011, color: '#112114', speed: 0.6 }
       ];
     }
 
@@ -134,7 +146,7 @@
         const angle = (p / petals) * Math.PI * 2 + rand(-0.08, 0.08);
         const cos = Math.cos(angle);
         const sin = Math.sin(angle);
-        const count = 115;
+        const count = 125;
 
         for (let i = 0; i < count; i++) {
           const u = Math.pow(Math.random(), 0.76);
@@ -148,7 +160,7 @@
 
           let color;
           if (u < 0.16) {
-            color = `hsl(${rand(78, 98)}, 50%, ${rand(44, 60)}%)`;
+            color = `hsl(${rand(78, 98)}, 52%, ${rand(44, 60)}%)`;
           } else if (palette === 'pink') {
             const mix = clamp01((u - 0.16) / 0.84);
             const hue = 342 + rand(-8, 10);
@@ -161,7 +173,7 @@
             const light = rand(78, 95);
             color = `hsl(${hue}, ${sat}%, ${light}%)`;
           } else {
-            const light = rand(84, 98);
+            const light = rand(86, 99);
             color = `hsl(350, ${rand(5, 18)}%, ${light}%)`;
           }
 
@@ -171,7 +183,7 @@
             x,
             y,
             u,
-            size: speckled ? rand(1.0, 1.5) : rand(1.1, 2.35),
+            size: speckled ? rand(1.1, 1.6) : rand(1.2, 2.5),
             glyph: speckled ? '.' : pick(GLYPHS),
             asGlyph: speckled ? false : Math.random() < 0.42,
             color: speckled ? '#7d2948' : color
@@ -179,14 +191,14 @@
         }
       }
 
-      for (let s = 0; s < 22; s++) {
+      for (let s = 0; s < 24; s++) {
         const a = rand(0, Math.PI * 2);
         const r = rand(1.5, radius * 0.24);
         pts.push({
           x: Math.cos(a) * r,
           y: Math.sin(a) * r,
           u: 0.08,
-          size: rand(1.2, 2.1),
+          size: rand(1.3, 2.2),
           glyph: '*',
           asGlyph: false,
           color: Math.random() < 0.65 ? '#f3c33c' : '#ffe994'
@@ -196,9 +208,39 @@
       return pts;
     }
 
+    function buildButterflies() {
+      const scale = Math.min(width / 1100, height / 700);
+      const palettes = [
+        { wing: '#ffbe6b', edge: '#5c2d16', accent: '#fff2cc' },
+        { wing: '#f7a8c4', edge: '#5c223b', accent: '#ffeef5' },
+        { wing: '#ffd670', edge: '#4a3319', accent: '#ffffff' }
+      ];
+
+      butterflies = [];
+      const count = Math.max(7, Math.min(14, Math.round(width / 135)));
+
+      for (let i = 0; i < count; i++) {
+        const pal = palettes[i % palettes.length];
+        butterflies.push({
+          anchorX: rand(0.14, 0.86) * width,
+          anchorY: rand(0.16, 0.62) * height,
+          orbitX: rand(45, 130) * Math.max(0.7, scale),
+          orbitY: rand(22, 68) * Math.max(0.7, scale),
+          speedX: rand(0.32, 0.72) * (Math.random() < 0.5 ? 1 : -1),
+          speedY: rand(0.55, 1.15),
+          flapSpeed: rand(8.5, 13.5),
+          phase: rand(0, Math.PI * 2),
+          size: rand(8, 14) * Math.max(0.75, scale),
+          delay: rand(0.9, 2.8),
+          pal
+        });
+      }
+    }
+
     function buildScene() {
       resize();
-      buildGardenBackdrop();
+      buildSkyAndGarden();
+      buildButterflies();
 
       stems = [];
       foliage = [];
@@ -206,30 +248,30 @@
       buds = [];
       lilies = [];
 
-      const scale = Math.min(width / 760, height / 475);
-      const base = { x: width * 0.5, y: height * 0.98 };
-      const branchCount = 24;
+      const scale = Math.min(width / 980, height / 640);
+      const base = { x: width * 0.5, y: height * 0.99 };
+      const branchCount = 30;
 
       for (let i = 0; i < branchCount; i++) {
         const t = i / (branchCount - 1);
         const side = (t - 0.5) * 2;
         const absSide = Math.abs(side);
 
-        const reachY = height * rand(0.40, 0.78) * (1 - absSide * 0.24);
+        const reachY = height * rand(0.36, 0.72) * (1 - absSide * 0.22);
         const p2 = {
-          x: base.x + side * width * rand(0.04, 0.36) + rand(-14, 14) * scale,
+          x: base.x + side * width * rand(0.03, 0.36) + rand(-18, 18) * scale,
           y: base.y - reachY
         };
         const p1 = {
-          x: base.x + side * width * rand(0.02, 0.13),
+          x: base.x + side * width * rand(0.02, 0.14),
           y: base.y - reachY * rand(0.42, 0.70)
         };
         const p0 = {
-          x: base.x + side * 9 * scale,
+          x: base.x + side * 12 * scale,
           y: base.y
         };
 
-        const delay = rand(0.04, 0.75);
+        const delay = rand(0.04, 0.78);
         const duration = rand(1.25, 2.05);
 
         const stem = {
@@ -239,22 +281,22 @@
           delay,
           duration,
           hue: rand(94, 128),
-          width: rand(1.7, 3.1) * scale,
-          swayAmp: (1.6 + absSide * 3.6) * scale,
+          width: rand(2.0, 3.6) * Math.max(0.75, scale),
+          swayAmp: (2.0 + absSide * 4.2) * Math.max(0.75, scale),
           swayPhase: rand(0, Math.PI * 2)
         };
         stems.push(stem);
 
-        const leafClusters = Math.floor(rand(10, 17));
+        const leafClusters = Math.floor(rand(11, 18));
         for (let k = 0; k < leafClusters; k++) {
           const lt = rand(0.14, 0.94);
           const pos = quadBezier(p0, p1, p2, lt);
           const dir = (k % 2 === 0 ? 1 : -1) * (Math.random() < 0.8 ? 1 : -1);
-          const len = rand(18, 48) * scale * (1.18 - lt * 0.42);
+          const len = rand(22, 56) * Math.max(0.75, scale) * (1.18 - lt * 0.42);
           const angle = -Math.PI / 2 + dir * rand(0.42, 1.24);
 
           const dots = [];
-          const count = Math.floor(rand(10, 22));
+          const count = Math.floor(rand(11, 23));
           for (let d = 0; d < count; d++) {
             const u = Math.random();
             const v = (Math.random() - 0.5) * 2;
@@ -264,8 +306,8 @@
               ly: v * len * 0.25 * envelope,
               glyph: pick(GLYPHS),
               asGlyph: Math.random() < 0.55,
-              r: rand(1.0, 2.2),
-              light: rand(22, 48)
+              r: rand(1.1, 2.4),
+              light: rand(20, 46)
             });
           }
 
@@ -282,41 +324,40 @@
           });
         }
 
-        // Ramitas blancas de relleno (tipo gypsophila)
-        for (let g = 0; g < 6; g++) {
+        for (let g = 0; g < 7; g++) {
           const gt = rand(0.35, 0.96);
           const gPos = quadBezier(p0, p1, p2, gt);
           fillerDots.push({
             stemIndex: i,
             gt,
-            x: gPos.x + rand(-26, 26) * scale,
-            y: gPos.y + rand(-22, 18) * scale,
-            r: rand(1.1, 2.2),
+            x: gPos.x + rand(-32, 32) * Math.max(0.75, scale),
+            y: gPos.y + rand(-26, 20) * Math.max(0.75, scale),
+            r: rand(1.2, 2.5),
             delay: delay + duration * 0.72 + rand(0, 0.5),
             phase: rand(0, Math.PI * 2)
           });
         }
 
-        if (i % 4 === 0 || absSide > 0.78) {
+        if (i % 5 === 0 || absSide > 0.84) {
           buds.push({
             stemIndex: i,
-            x: p2.x + rand(-10, 10) * scale,
-            y: p2.y - rand(6, 16) * scale,
+            x: p2.x + rand(-12, 12) * Math.max(0.75, scale),
+            y: p2.y - rand(6, 18) * Math.max(0.75, scale),
             angle: side * 0.45 + rand(-0.2, 0.2),
-            len: rand(14, 24) * scale,
+            len: rand(16, 28) * Math.max(0.75, scale),
             delay: delay + duration * 0.65,
-            isPink: i % 8 === 0
+            isPink: i % 10 === 0
           });
         } else {
           const paletteRoll = Math.random();
           const palette =
-            i % 3 === 1 || paletteRoll < 0.46
+            i % 3 === 1 || paletteRoll < 0.48
               ? 'pink'
-              : paletteRoll < 0.74
+              : paletteRoll < 0.75
                 ? 'blush'
                 : 'white';
 
-          const radius = rand(21, 41) * scale * (1.1 - absSide * 0.22);
+          const radius = rand(26, 52) * Math.max(0.72, scale) * (1.1 - absSide * 0.22);
           const petals = Math.random() < 0.78 ? 6 : 5;
           const bloomDelay = delay + duration * 0.76;
 
@@ -334,36 +375,60 @@
       }
     }
 
-    function drawGardenBackground(t) {
-      const grad = ctx.createLinearGradient(0, 0, 0, height);
-      grad.addColorStop(0, '#09120c');
-      grad.addColorStop(0.55, '#0c1b12');
-      grad.addColorStop(1, '#040905');
-      ctx.fillStyle = grad;
+    function drawSkyAndGarden(t) {
+      const sky = ctx.createLinearGradient(0, 0, 0, height);
+      sky.addColorStop(0.0, '#4f88c7');
+      sky.addColorStop(0.32, '#9ec5e6');
+      sky.addColorStop(0.58, '#f6cfa0');
+      sky.addColorStop(0.78, '#f3a47c');
+      sky.addColorStop(1.0, '#2a3d28');
+      ctx.fillStyle = sky;
       ctx.fillRect(0, 0, width, height);
 
-      const sunGlow = ctx.createRadialGradient(
-        width * 0.78,
-        height * 0.16,
-        6,
-        width * 0.78,
-        height * 0.16,
-        Math.max(width, height) * 0.55
-      );
-      sunGlow.addColorStop(0, 'rgba(255, 236, 179, 0.16)');
-      sunGlow.addColorStop(0.45, 'rgba(130, 185, 110, 0.06)');
-      sunGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = sunGlow;
-      ctx.fillRect(0, 0, width, height);
+      const sunX = width * 0.76;
+      const sunY = height * 0.24;
+      const sunRadius = Math.min(width, height) * 0.085;
 
-      for (const b of gardenBokeh) {
-        const pulse = 0.8 + 0.2 * Math.sin(t * b.speed + b.phase);
-        const g = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, b.r * pulse);
-        g.addColorStop(0, `hsla(${b.hue}, ${b.sat}%, ${b.light}%, ${b.alpha * 1.3})`);
-        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      const sunAura = ctx.createRadialGradient(sunX, sunY, sunRadius * 0.2, sunX, sunY, sunRadius * 5.2);
+      sunAura.addColorStop(0, 'rgba(255, 248, 222, 0.92)');
+      sunAura.addColorStop(0.22, 'rgba(255, 223, 155, 0.42)');
+      sunAura.addColorStop(0.6, 'rgba(255, 178, 128, 0.12)');
+      sunAura.addColorStop(1, 'rgba(255, 178, 128, 0)');
+      ctx.fillStyle = sunAura;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, sunRadius * 5.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fff7dc';
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, sunRadius * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(sunX, sunY);
+      for (const ray of sunRays) {
+        const pulse = 0.75 + 0.25 * Math.sin(t * 0.7 + ray.phase);
+        const g = ctx.createLinearGradient(0, 0, -width * 0.9, height * 0.75);
+        g.addColorStop(0, `rgba(255, 239, 196, ${ray.alpha * pulse})`);
+        g.addColorStop(1, 'rgba(255, 239, 196, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r * pulse, 0, Math.PI * 2);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-width * 1.1, height * (0.45 + ray.angle));
+        ctx.lineTo(-width * 1.1, height * (0.45 + ray.angle + ray.spread));
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      for (const c of clouds) {
+        const cx = ((c.x + t * c.speed) % (width + c.rx * 3)) - c.rx * 1.5;
+        const g = ctx.createRadialGradient(cx, c.y, c.ry * 0.15, cx, c.y, c.rx);
+        g.addColorStop(0, `rgba(${c.tint}, ${c.alpha})`);
+        g.addColorStop(1, `rgba(${c.tint}, 0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(cx, c.y, c.rx, c.ry, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -371,37 +436,101 @@
         ctx.fillStyle = h.color;
         ctx.beginPath();
         ctx.moveTo(0, height);
-        for (let x = 0; x <= width; x += 16) {
-          const sway = Math.sin(x * h.freq + t * 0.45) * h.amp;
-          const y = h.yBase + sway;
-          ctx.lineTo(x, y);
+        for (let x = 0; x <= width; x += 20) {
+          const sway = Math.sin(x * h.freq + t * h.speed) * h.amp;
+          ctx.lineTo(x, h.yBase + sway);
         }
         ctx.lineTo(width, height);
         ctx.closePath();
         ctx.fill();
       }
 
-      const vignette = ctx.createRadialGradient(
-        width * 0.5,
-        height * 0.5,
-        Math.min(width, height) * 0.25,
-        width * 0.5,
-        height * 0.5,
-        Math.max(width, height) * 0.72
-      );
-      vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      vignette.addColorStop(1, 'rgba(0, 0, 0, 0.52)');
-      ctx.fillStyle = vignette;
-      ctx.fillRect(0, 0, width, height);
+      for (const b of gardenBokeh) {
+        const pulse = 0.8 + 0.2 * Math.sin(t * b.speed + b.phase);
+        const g = ctx.createRadialGradient(b.x, b.y, 1, b.x, b.y, b.r * pulse);
+        g.addColorStop(0, `hsla(${b.hue}, ${b.sat}%, ${b.light}%, ${b.alpha})`);
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const haze = ctx.createLinearGradient(0, height * 0.45, 0, height);
+      haze.addColorStop(0, 'rgba(255, 224, 185, 0)');
+      haze.addColorStop(0.55, 'rgba(247, 198, 152, 0.14)');
+      haze.addColorStop(1, 'rgba(8, 17, 10, 0.52)');
+      ctx.fillStyle = haze;
+      ctx.fillRect(0, height * 0.45, width, height * 0.55);
+    }
+
+    function drawButterflies(t) {
+      for (const b of butterflies) {
+        const p = easeOutCubic((t - b.delay) / 1.1);
+        if (p <= 0) continue;
+
+        const prevX = b.anchorX + Math.cos((t - 0.05) * b.speedX + b.phase) * b.orbitX;
+        const prevY = b.anchorY + Math.sin((t - 0.05) * b.speedY + b.phase) * b.orbitY;
+        const x = b.anchorX + Math.cos(t * b.speedX + b.phase) * b.orbitX;
+        const y = b.anchorY + Math.sin(t * b.speedY + b.phase) * b.orbitY;
+        const heading = Math.atan2(y - prevY, x - prevX);
+        const flap = 0.25 + 0.75 * Math.abs(Math.sin(t * b.flapSpeed + b.phase));
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(heading + Math.PI / 2);
+        ctx.globalAlpha = p * 0.95;
+
+        // Ala izquierda
+        ctx.save();
+        ctx.scale(flap, 1);
+        ctx.fillStyle = b.pal.wing;
+        ctx.strokeStyle = b.pal.edge;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.ellipse(-b.size * 0.55, -b.size * 0.18, b.size * 0.62, b.size * 0.36, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(-b.size * 0.42, b.size * 0.28, b.size * 0.42, b.size * 0.26, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Ala derecha
+        ctx.save();
+        ctx.scale(flap, 1);
+        ctx.fillStyle = b.pal.wing;
+        ctx.strokeStyle = b.pal.edge;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.ellipse(b.size * 0.55, -b.size * 0.18, b.size * 0.62, b.size * 0.36, 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(b.size * 0.42, b.size * 0.28, b.size * 0.42, b.size * 0.26, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Cuerpo
+        ctx.fillStyle = '#2d1c16';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, b.size * 0.11, b.size * 0.48, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
     }
 
     function drawFrame(now) {
       if (!startTime) startTime = now;
       const t = (now - startTime) / 1000;
 
-      drawGardenBackground(t);
+      drawSkyAndGarden(t);
 
-      ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.font = '9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
@@ -409,8 +538,8 @@
         const progress = easeOutCubic((t - s.delay) / s.duration);
         if (progress <= 0) continue;
 
-        const sway = Math.sin(t * 1.4 + s.swayPhase) * s.swayAmp * progress;
-        const steps = 36;
+        const sway = Math.sin(t * 1.35 + s.swayPhase) * s.swayAmp * progress;
+        const steps = 38;
         const maxStep = Math.floor(steps * progress);
 
         for (let i = 0; i <= maxStep; i++) {
@@ -419,7 +548,7 @@
           const x = pt.x + sway * u * u;
           const y = pt.y;
 
-          ctx.fillStyle = `hsl(${s.hue}, 52%, ${22 + u * 16}%)`;
+          ctx.fillStyle = `hsl(${s.hue}, 50%, ${20 + u * 16}%)`;
           ctx.beginPath();
           ctx.arc(x, y, s.width * (1 - u * 0.42), 0, Math.PI * 2);
           ctx.fill();
@@ -432,18 +561,18 @@
         if (p <= 0) continue;
 
         const sway =
-          Math.sin(t * 1.4 + stem.swayPhase) *
+          Math.sin(t * 1.35 + stem.swayPhase) *
           stem.swayAmp *
           f.lt *
           f.lt *
-          easeOutCubic((t - stem.delay) / stem.duration);
+          easeOutCubic((t - f.delay) / stem.duration);
 
         ctx.save();
         ctx.translate(f.x + sway, f.y);
-        ctx.rotate(f.angle + Math.sin(t * 1.9 + f.lt * 4) * 0.05 * p);
+        ctx.rotate(f.angle + Math.sin(t * 1.8 + f.lt * 4) * 0.05 * p);
 
         for (const d of f.dots) {
-          ctx.fillStyle = `hsl(${f.hue}, 54%, ${d.light}%)`;
+          ctx.fillStyle = `hsl(${f.hue}, 52%, ${d.light}%)`;
           ctx.globalAlpha = p * 0.92;
           const x = d.lx * p;
           const y = d.ly * p;
@@ -463,10 +592,10 @@
         const p = easeOutCubic((t - g.delay) / 0.8);
         if (p <= 0) continue;
 
-        const sway = Math.sin(t * 1.4 + stem.swayPhase) * stem.swayAmp * g.gt * g.gt;
+        const sway = Math.sin(t * 1.35 + stem.swayPhase) * stem.swayAmp * g.gt * g.gt;
         const twinkle = 0.72 + 0.28 * Math.sin(t * 2.5 + g.phase);
 
-        ctx.fillStyle = `rgba(248, 252, 246, ${p * twinkle * 0.9})`;
+        ctx.fillStyle = `rgba(255, 250, 240, ${p * twinkle * 0.92})`;
         ctx.beginPath();
         ctx.arc(g.x + sway, g.y, g.r * p, 0, Math.PI * 2);
         ctx.fill();
@@ -477,7 +606,7 @@
         const p = easeOutCubic((t - b.delay) / 0.9);
         if (p <= 0) continue;
 
-        const sway = Math.sin(t * 1.4 + stem.swayPhase) * stem.swayAmp * p;
+        const sway = Math.sin(t * 1.35 + stem.swayPhase) * stem.swayAmp * p;
 
         ctx.save();
         ctx.translate(b.x + sway, b.y);
@@ -496,7 +625,7 @@
         if (p <= 0) continue;
 
         const sway =
-          Math.sin(t * 1.4 + stem.swayPhase) *
+          Math.sin(t * 1.35 + stem.swayPhase) *
           stem.swayAmp *
           easeOutCubic((t - stem.delay) / stem.duration);
 
@@ -525,6 +654,8 @@
       }
 
       ctx.globalAlpha = 1;
+      drawButterflies(t);
+
       rafId = requestAnimationFrame(drawFrame);
     }
 
@@ -536,7 +667,7 @@
     }
 
     window.addEventListener('resize', restart);
-    frame.addEventListener('click', restart);
+    canvas.addEventListener('click', restart);
     restart();
   </script>
 </body>
