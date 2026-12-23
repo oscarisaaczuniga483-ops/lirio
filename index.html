@@ -26,154 +26,63 @@
       cursor: pointer;
     }
 
-    .audio-bar {
+    .audio-btn {
       position: fixed;
       right: 18px;
       bottom: 18px;
       z-index: 10;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      max-width: calc(100vw - 36px);
-    }
-
-    .audio-btn,
-    .audio-select {
-      padding: 9px 13px;
+      padding: 9px 14px;
       border-radius: 999px;
       border: 1px solid rgba(255, 244, 224, 0.35);
-      background: rgba(24, 20, 18, 0.72);
+      background: rgba(24, 20, 18, 0.68);
       color: #fff3dc;
       font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
-      letter-spacing: 0.03em;
+      letter-spacing: 0.04em;
       backdrop-filter: blur(8px);
       cursor: pointer;
       transition: transform 0.15s ease, background 0.2s ease;
     }
 
-    .audio-btn:hover,
-    .audio-select:hover {
+    .audio-btn:hover {
       transform: translateY(-1px);
       background: rgba(42, 33, 28, 0.88);
-    }
-
-    .audio-select {
-      max-width: 220px;
-      text-overflow: ellipsis;
-    }
-
-    #audioFile {
-      display: none;
     }
   </style>
 </head>
 <body>
   <canvas id="scene" title="Haz clic para reiniciar"></canvas>
-
-  <div class="audio-bar" onclick="event.stopPropagation()">
-    <select id="trackSelect" class="audio-select" title="Elige una canción del repo"></select>
-    <button id="audioBtn" class="audio-btn" type="button" aria-pressed="false">♪ Reproducir</button>
-    <label for="audioFile" class="audio-btn">+ Elegir MP3</label>
-    <input id="audioFile" type="file" accept="audio/*" />
-  </div>
-
-  <audio id="player" loop preload="metadata"></audio>
+  <button id="audioBtn" class="audio-btn" type="button" aria-pressed="false">♪ Activar música</button>
+  <audio id="player" src="./music.mp3" loop preload="auto"></audio>
 
   <script>
     const canvas = document.getElementById('scene');
     const ctx = canvas.getContext('2d');
     const player = document.getElementById('player');
-    const trackSelect = document.getElementById('trackSelect');
     const audioBtn = document.getElementById('audioBtn');
-    const audioFile = document.getElementById('audioFile');
-
-    // Agrega aquí los archivos de audio que subas a tu repositorio de GitHub
-    const TRACKS = [
-      { label: 'Canción 1 (music.mp3)', src: './music.mp3' },
-      { label: 'Canción 2 (track2.mp3)', src: './track2.mp3' }
-    ];
-
-    let objectUrl = null;
-
-    function populateTracks() {
-      trackSelect.innerHTML = '';
-      TRACKS.forEach((track, idx) => {
-        const opt = document.createElement('option');
-        opt.value = track.src;
-        opt.textContent = track.label;
-        if (idx === 0) opt.selected = true;
-        trackSelect.appendChild(opt);
-      });
-      if (TRACKS.length > 0) {
-        player.src = TRACKS[0].src;
-      }
-    }
 
     function syncAudioButton() {
       const playing = !player.paused && !player.ended;
-      audioBtn.textContent = playing ? '❚❚ Pausar' : '♪ Reproducir';
+      audioBtn.textContent = playing ? '❚❚ Pausar música' : '♪ Activar música';
       audioBtn.setAttribute('aria-pressed', String(playing));
     }
 
-    async function toggleAudio() {
-      if (!player.src) {
-        audioFile.click();
-        return;
-      }
+    audioBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
       if (player.paused) {
         try {
           await player.play();
         } catch (err) {
-          audioBtn.textContent = '⚠ Sube music.mp3';
+          audioBtn.textContent = '⚠ Falta music.mp3';
         }
       } else {
         player.pause();
       }
       syncAudioButton();
-    }
-
-    trackSelect.addEventListener('change', async () => {
-      player.src = trackSelect.value;
-      try {
-        await player.play();
-      } catch (err) {
-        // Si el archivo aún no existe en el repo, espera a que el usuario lo suba
-      }
-      syncAudioButton();
     });
 
-    audioFile.addEventListener('change', async () => {
-      const file = audioFile.files && audioFile.files[0];
-      if (!file) return;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      objectUrl = URL.createObjectURL(file);
-      player.src = objectUrl;
-
-      const customOpt = document.createElement('option');
-      customOpt.value = objectUrl;
-      customOpt.textContent = file.name;
-      customOpt.selected = true;
-      trackSelect.prepend(customOpt);
-
-      try {
-        await player.play();
-      } catch (err) {
-        // Ignorado si el navegador bloquea la reproducción
-      }
-      syncAudioButton();
-    });
-
-    audioBtn.addEventListener('click', toggleAudio);
     player.addEventListener('play', syncAudioButton);
     player.addEventListener('pause', syncAudioButton);
-    player.addEventListener('error', () => {
-      audioBtn.textContent = '♪ Sin archivo';
-    });
 
-    populateTracks();
-
-    // --- Escena del ramo ASCII + cielo de tarde + mariposas ---
     const GLYPHS = ['.', ':', ';', '+', '*', 'x', '%', '#', '·'];
 
     let width = 0;
@@ -192,7 +101,7 @@
     let buds = [];
     let lilies = [];
     let butterflies = [];
-    let ribbon = null;
+    let wrap = null;
 
     function rand(min, max) {
       return Math.random() * (max - min) + min;
@@ -251,7 +160,7 @@
 
       gardenBokeh = [];
       for (let i = 0; i < 16; i++) {
-        const side = i % 2 === 0 ? rand(0.04, 0.26) : rand(0.74, 0.96);
+        const side = i % 2 === 0 ? rand(0.04, 0.24) : rand(0.76, 0.96);
         gardenBokeh.push({
           x: side * width,
           y: rand(0.38, 0.86) * height,
@@ -349,12 +258,12 @@
       ];
 
       const slots = [
-        { ax: 0.13, ay: 0.27, ox: 44, oy: 20, sx: 0.42, sy: 0.85 },
-        { ax: 0.20, ay: 0.52, ox: 38, oy: 18, sx: -0.36, sy: 0.78 },
-        { ax: 0.33, ay: 0.17, ox: 48, oy: 16, sx: 0.38, sy: 0.72 },
+        { ax: 0.14, ay: 0.27, ox: 44, oy: 20, sx: 0.42, sy: 0.85 },
+        { ax: 0.21, ay: 0.52, ox: 38, oy: 18, sx: -0.36, sy: 0.78 },
+        { ax: 0.34, ay: 0.17, ox: 48, oy: 16, sx: 0.38, sy: 0.72 },
         { ax: 0.66, ay: 0.18, ox: 46, oy: 16, sx: -0.40, sy: 0.76 },
-        { ax: 0.82, ay: 0.32, ox: 42, oy: 20, sx: 0.44, sy: 0.84 },
-        { ax: 0.86, ay: 0.55, ox: 36, oy: 18, sx: -0.35, sy: 0.80 }
+        { ax: 0.81, ay: 0.32, ox: 42, oy: 20, sx: 0.44, sy: 0.84 },
+        { ax: 0.85, ay: 0.55, ox: 36, oy: 18, sx: -0.35, sy: 0.80 }
       ];
 
       butterflies = slots.map((s, i) => ({
@@ -384,83 +293,89 @@
       lilies = [];
 
       const scale = Math.min(width / 980, height / 640);
-      const s = Math.max(0.72, scale);
+      const s = Math.max(0.75, scale);
       const centerX = width * 0.5;
-      const tieY = height * 0.77;
+      const tieY = height * 0.74;
       const bottomY = height * 0.96;
 
-      ribbon = {
-        x: centerX,
-        y: tieY,
-        w: 22 * s,
-        delay: 0.65
+      wrap = {
+        cx: centerX,
+        tieY,
+        bottomY,
+        topY: height * 0.38,
+        topHalfW: 195 * s,
+        midHalfW: 120 * s,
+        tieHalfW: 26 * s,
+        bottomHalfW: 44 * s,
+        ribbonW: 22 * s,
+        s
       };
 
+      // Ramo bien junto y compacto dentro del papel
       const stemSpecs = [
-        { layer: 0, dx: -0.17, h: 0.43, r: 34, pal: 'pink', kind: 'lily' },
-        { layer: 0, dx: -0.11, h: 0.47, r: 37, pal: 'white', kind: 'lily' },
-        { layer: 0, dx: -0.05, h: 0.50, r: 40, pal: 'blush', kind: 'lily' },
-        { layer: 0, dx:  0.00, h: 0.52, r: 42, pal: 'pink', kind: 'lily' },
-        { layer: 0, dx:  0.05, h: 0.50, r: 40, pal: 'white', kind: 'lily' },
-        { layer: 0, dx:  0.11, h: 0.47, r: 37, pal: 'blush', kind: 'lily' },
-        { layer: 0, dx:  0.17, h: 0.43, r: 34, pal: 'pink', kind: 'lily' },
+        // Capa trasera (borde alto del papel)
+        { layer: 0, dx: -0.105, h: 0.32, r: 34, pal: 'pink', kind: 'lily' },
+        { layer: 0, dx: -0.068, h: 0.36, r: 37, pal: 'white', kind: 'lily' },
+        { layer: 0, dx: -0.032, h: 0.39, r: 40, pal: 'blush', kind: 'lily' },
+        { layer: 0, dx:  0.002, h: 0.41, r: 42, pal: 'pink', kind: 'lily' },
+        { layer: 0, dx:  0.036, h: 0.39, r: 40, pal: 'white', kind: 'lily' },
+        { layer: 0, dx:  0.072, h: 0.36, r: 37, pal: 'blush', kind: 'lily' },
+        { layer: 0, dx:  0.108, h: 0.32, r: 34, pal: 'pink', kind: 'lily' },
 
-        { layer: 1, dx: -0.21, h: 0.36, r: 31, pal: 'blush', kind: 'lily' },
-        { layer: 1, dx: -0.14, h: 0.39, r: 35, pal: 'pink', kind: 'lily' },
-        { layer: 1, dx: -0.08, h: 0.41, r: 36, pal: 'white', kind: 'lily' },
-        { layer: 1, dx: -0.02, h: 0.42, r: 38, pal: 'pink', kind: 'lily' },
-        { layer: 1, dx:  0.04, h: 0.41, r: 37, pal: 'blush', kind: 'lily' },
-        { layer: 1, dx:  0.10, h: 0.40, r: 35, pal: 'white', kind: 'lily' },
-        { layer: 1, dx:  0.16, h: 0.38, r: 33, pal: 'pink', kind: 'lily' },
-        { layer: 1, dx:  0.21, h: 0.36, r: 31, pal: 'blush', kind: 'lily' },
+        // Capa media (bien tupida)
+        { layer: 1, dx: -0.125, h: 0.25, r: 32, pal: 'blush', kind: 'lily' },
+        { layer: 1, dx: -0.085, h: 0.28, r: 36, pal: 'pink', kind: 'lily' },
+        { layer: 1, dx: -0.045, h: 0.30, r: 38, pal: 'white', kind: 'lily' },
+        { layer: 1, dx: -0.005, h: 0.31, r: 40, pal: 'pink', kind: 'lily' },
+        { layer: 1, dx:  0.035, h: 0.30, r: 38, pal: 'blush', kind: 'lily' },
+        { layer: 1, dx:  0.075, h: 0.28, r: 36, pal: 'white', kind: 'lily' },
+        { layer: 1, dx:  0.115, h: 0.26, r: 34, pal: 'pink', kind: 'lily' },
 
-        { layer: 2, dx: -0.24, h: 0.31, r: 22, pal: 'pink', kind: 'bud' },
-        { layer: 2, dx: -0.13, h: 0.32, r: 32, pal: 'white', kind: 'lily' },
-        { layer: 2, dx: -0.05, h: 0.33, r: 34, pal: 'pink', kind: 'lily' },
-        { layer: 2, dx:  0.03, h: 0.33, r: 34, pal: 'blush', kind: 'lily' },
-        { layer: 2, dx:  0.12, h: 0.32, r: 32, pal: 'pink', kind: 'lily' },
-        { layer: 2, dx:  0.19, h: 0.31, r: 28, pal: 'white', kind: 'lily' },
-        { layer: 2, dx:  0.24, h: 0.31, r: 22, pal: 'pink', kind: 'bud' }
+        // Capa frontal (encima del borde del cono)
+        { layer: 2, dx: -0.135, h: 0.22, r: 22, pal: 'pink', kind: 'bud' },
+        { layer: 2, dx: -0.082, h: 0.21, r: 34, pal: 'white', kind: 'lily' },
+        { layer: 2, dx: -0.030, h: 0.22, r: 36, pal: 'pink', kind: 'lily' },
+        { layer: 2, dx:  0.024, h: 0.22, r: 36, pal: 'blush', kind: 'lily' },
+        { layer: 2, dx:  0.078, h: 0.21, r: 34, pal: 'pink', kind: 'lily' },
+        { layer: 2, dx:  0.135, h: 0.22, r: 22, pal: 'pink', kind: 'bud' }
       ];
 
       stemSpecs.forEach((spec, idx) => {
-        const endX = centerX + spec.dx * width;
+        const endX = centerX + spec.dx * Math.min(width, 1180);
         const endY = tieY - spec.h * height;
         const p2 = { x: endX, y: endY };
         const p1 = {
-          x: centerX + spec.dx * width * 0.48,
-          y: tieY - spec.h * height * 0.56
+          x: centerX + spec.dx * Math.min(width, 1180) * 0.42,
+          y: tieY - spec.h * height * 0.55
         };
         const p0 = {
-          x: centerX + spec.dx * width * 0.16,
-          y: tieY + (bottomY - tieY) * 0.72
+          x: centerX + spec.dx * 120 * s,
+          y: tieY + 18 * s
         };
 
-        const delay = 0.06 + spec.layer * 0.18 + Math.abs(spec.dx) * 0.45;
-        const duration = 1.35;
+        const delay = 0.08 + spec.layer * 0.16 + Math.abs(spec.dx) * 0.5;
+        const duration = 1.2;
 
         stems.push({
           layer: spec.layer,
           p0,
           p1,
           p2,
-          tieY,
-          bottomY,
           delay,
           duration,
-          hue: rand(95, 122),
-          width: (3.0 - spec.layer * 0.35) * s,
-          swayAmp: (1.2 + Math.abs(spec.dx) * 7.5) * s,
+          hue: rand(96, 122),
+          width: (2.9 - spec.layer * 0.3) * s,
+          swayAmp: (0.8 + Math.abs(spec.dx) * 6.0) * s,
           swayPhase: idx * 0.55
         });
 
-        const leafCount = spec.layer === 2 ? 3 : 4;
+        const leafCount = 3;
         for (let k = 0; k < leafCount; k++) {
-          const lt = 0.25 + (k / leafCount) * 0.55;
+          const lt = 0.42 + k * 0.18;
           const pos = quadBezier(p0, p1, p2, lt);
           const dir = (k % 2 === 0 ? -1 : 1) * (spec.dx < 0 ? 1 : (spec.dx > 0 ? -1 : 1));
           const len = (24 + (leafCount - k) * 5) * s;
-          const angle = -Math.PI / 2 + dir * (0.55 + k * 0.14);
+          const angle = -Math.PI / 2 + dir * (0.48 + k * 0.16);
 
           const dots = [];
           for (let d = 0; d < 11; d++) {
@@ -468,11 +383,11 @@
             const env = Math.sin(u * Math.PI);
             dots.push({
               lx: u * len,
-              ly: (d % 2 === 0 ? 1 : -1) * len * 0.14 * env,
+              ly: (d % 2 === 0 ? 1 : -1) * len * 0.15 * env,
               glyph: pick(GLYPHS),
               asGlyph: d % 2 === 0,
               r: 1.75 * s,
-              light: 24 + u * 15
+              light: 24 + u * 16
             });
           }
 
@@ -482,21 +397,21 @@
             x: pos.x,
             y: pos.y,
             angle,
-            hue: 104 + spec.layer * 5,
-            delay: delay + duration * lt * 0.8,
-            duration: 0.7,
+            hue: 105 + spec.layer * 4,
+            delay: delay + duration * lt * 0.75,
+            duration: 0.65,
             dots
           });
         }
 
         for (let g = 0; g < 2; g++) {
-          const gt = 0.82 + g * 0.08;
+          const gt = 0.84 + g * 0.08;
           const gPos = quadBezier(p0, p1, p2, gt);
           fillerDots.push({
             stemIndex: idx,
             gt,
-            x: gPos.x + (g === 0 ? -13 : 13) * s,
-            y: gPos.y + 4 * s,
+            x: gPos.x + (g === 0 ? -11 : 11) * s,
+            y: gPos.y + 3 * s,
             r: 1.65 * s,
             delay: delay + duration * 0.76,
             phase: idx + g * 1.4
@@ -508,7 +423,7 @@
             stemIndex: idx,
             x: p2.x,
             y: p2.y - 6 * s,
-            angle: spec.dx * 2.1,
+            angle: spec.dx * 2.4,
             len: spec.r * s,
             delay: delay + duration * 0.68,
             isPink: spec.pal === 'pink'
@@ -522,7 +437,7 @@
             radius: spec.r * s,
             rotation: (idx * 0.62) % (Math.PI * 2),
             delay: delay + duration * 0.72,
-            duration: 1.3,
+            duration: 1.25,
             points: generateLilyPoints(spec.r * s, 6, spec.pal)
           });
         }
@@ -620,41 +535,131 @@
       ctx.fillRect(0, height * 0.48, width, height * 0.52);
     }
 
-    function drawRibbon(t) {
-      if (!ribbon) return;
-      const p = easeOutCubic((t - ribbon.delay) / 0.7);
-      if (p <= 0) return;
+    function drawPaperBack(t) {
+      if (!wrap) return;
+      const sway = Math.sin(t * 1.1) * 1.8;
+      const { cx, tieY, topY, topHalfW, s } = wrap;
 
-      const sway = Math.sin(t * 1.2) * 2.5;
       ctx.save();
-      ctx.translate(ribbon.x + sway, ribbon.y);
-      ctx.globalAlpha = p;
+      ctx.translate(cx + sway, 0);
 
+      // Pliegues traseros (papel coreano color crema/rosado suave)
+      const backWings = [
+        { x1: -topHalfW * 1.06, y1: topY + 26 * s, x2: -topHalfW * 0.25, y2: topY - 26 * s, fill: '#f3e3d6', stroke: '#cbb29f' },
+        { x1:  topHalfW * 1.06, y1: topY + 26 * s, x2:  topHalfW * 0.25, y2: topY - 26 * s, fill: '#eed8cc', stroke: '#c7aa98' },
+        { x1: -topHalfW * 0.72, y1: topY - 12 * s, x2:  topHalfW * 0.72, y2: topY - 12 * s, fill: '#f9efe6', stroke: '#d2bcae' }
+      ];
+
+      backWings.forEach((w) => {
+        ctx.fillStyle = w.fill;
+        ctx.strokeStyle = w.stroke;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, tieY + 6 * s);
+        ctx.lineTo(w.x1, w.y1);
+        ctx.quadraticCurveTo((w.x1 + w.x2) * 0.5, Math.min(w.y1, w.y2) - 24 * s, w.x2, w.y2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // Interior sombreado del cono
+      ctx.fillStyle = '#c8aa99';
+      ctx.beginPath();
+      ctx.moveTo(-topHalfW * 0.68, topY + 34 * s);
+      ctx.quadraticCurveTo(0, topY + 12 * s, topHalfW * 0.68, topY + 34 * s);
+      ctx.lineTo(0, tieY + 10 * s);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawPaperFront(t) {
+      if (!wrap) return;
+      const sway = Math.sin(t * 1.1) * 1.8;
+      const { cx, tieY, bottomY, midHalfW, tieHalfW, bottomHalfW, ribbonW, s } = wrap;
+      const cuffY = tieY - 135 * s;
+
+      ctx.save();
+      ctx.translate(cx + sway, 0);
+
+      // Solapa izquierda
+      const gLeft = ctx.createLinearGradient(-midHalfW, cuffY, 0, tieY);
+      gLeft.addColorStop(0, '#faefe6');
+      gLeft.addColorStop(1, '#e7cfc0');
+      ctx.fillStyle = gLeft;
+      ctx.strokeStyle = '#c9ae9c';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-midHalfW * 1.05, cuffY - 14 * s);
+      ctx.quadraticCurveTo(-midHalfW * 0.25, cuffY + 28 * s, 14 * s, tieY + 4 * s);
+      ctx.lineTo(-tieHalfW, tieY + 4 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Solapa derecha
+      const gRight = ctx.createLinearGradient(midHalfW, cuffY, 0, tieY);
+      gRight.addColorStop(0, '#f3dfd2');
+      gRight.addColorStop(1, '#dfc0ae');
+      ctx.fillStyle = gRight;
+      ctx.beginPath();
+      ctx.moveTo(midHalfW * 1.05, cuffY - 10 * s);
+      ctx.quadraticCurveTo(midHalfW * 0.22, cuffY + 30 * s, -12 * s, tieY + 4 * s);
+      ctx.lineTo(tieHalfW, tieY + 4 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Falda inferior del envoltorio (debajo del lazo)
+      const gBot = ctx.createLinearGradient(-bottomHalfW, tieY, bottomHalfW, bottomY);
+      gBot.addColorStop(0, '#f5e4d7');
+      gBot.addColorStop(1, '#d8b7a4');
+      ctx.fillStyle = gBot;
+      ctx.beginPath();
+      ctx.moveTo(-tieHalfW, tieY + 2 * s);
+      ctx.lineTo(tieHalfW, tieY + 2 * s);
+      ctx.lineTo(bottomHalfW, bottomY);
+      ctx.quadraticCurveTo(0, bottomY + 12 * s, -bottomHalfW, bottomY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Lazo
+      ctx.translate(0, tieY);
       ctx.fillStyle = '#e7a9be';
       ctx.strokeStyle = '#7e3c54';
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.25;
+
+      // Cinta alrededor del cono
+      ctx.beginPath();
+      ctx.roundRect(-tieHalfW - 2 * s, -7 * s, (tieHalfW + 2 * s) * 2, 14 * s, 5);
+      ctx.fill();
+      ctx.stroke();
+
       for (const side of [-1, 1]) {
         ctx.beginPath();
-        ctx.ellipse(side * ribbon.w * 0.9, 0, ribbon.w * 0.78, ribbon.w * 0.36, side * -0.25, 0, Math.PI * 2);
+        ctx.ellipse(side * ribbonW * 0.95, 0, ribbonW * 0.85, ribbonW * 0.38, side * -0.22, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.moveTo(side * 4, 4);
-        ctx.quadraticCurveTo(side * ribbon.w * 0.9, ribbon.w * 1.2, side * ribbon.w * 1.2, ribbon.w * 2.1);
-        ctx.lineTo(side * ribbon.w * 0.65, ribbon.w * 1.9);
+        ctx.moveTo(side * 4 * s, 4 * s);
+        ctx.quadraticCurveTo(side * ribbonW * 0.95, ribbonW * 1.4, side * ribbonW * 1.25, ribbonW * 2.5);
+        ctx.lineTo(side * ribbonW * 0.62, ribbonW * 2.2);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
       }
 
       ctx.fillStyle = '#d47c9b';
       ctx.beginPath();
-      ctx.roundRect(-ribbon.w * 0.36, -ribbon.w * 0.36, ribbon.w * 0.72, ribbon.w * 0.72, 4);
+      ctx.roundRect(-ribbonW * 0.36, -ribbonW * 0.36, ribbonW * 0.72, ribbonW * 0.72, 4);
       ctx.fill();
       ctx.stroke();
 
       ctx.restore();
-      ctx.globalAlpha = 1;
     }
 
     function drawButterflies(t) {
@@ -706,6 +711,7 @@
       const t = (now - startTime) / 1000;
 
       drawSkyAndGarden(t);
+      drawPaperBack(t);
 
       ctx.font = '9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.textAlign = 'center';
@@ -715,8 +721,8 @@
         const progress = easeOutCubic((t - s.delay) / s.duration);
         if (progress <= 0) continue;
 
-        const sway = Math.sin(t * 1.2 + s.swayPhase) * s.swayAmp * progress;
-        const steps = 36;
+        const sway = Math.sin(t * 1.1 + s.swayPhase) * s.swayAmp * progress;
+        const steps = 32;
         const maxStep = Math.floor(steps * progress);
 
         for (let i = 0; i <= maxStep; i++) {
@@ -727,7 +733,7 @@
 
           ctx.fillStyle = `hsl(${s.hue}, 48%, ${20 + u * 16}%)`;
           ctx.beginPath();
-          ctx.arc(x, y, s.width * (1 - u * 0.42), 0, Math.PI * 2);
+          ctx.arc(x, y, s.width * (1 - u * 0.4), 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -738,7 +744,7 @@
         if (p <= 0) continue;
 
         const sway =
-          Math.sin(t * 1.2 + stem.swayPhase) *
+          Math.sin(t * 1.1 + stem.swayPhase) *
           stem.swayAmp *
           f.lt *
           f.lt *
@@ -746,7 +752,7 @@
 
         ctx.save();
         ctx.translate(f.x + sway, f.y);
-        ctx.rotate(f.angle + Math.sin(t * 1.6 + f.lt * 4) * 0.04 * p);
+        ctx.rotate(f.angle + Math.sin(t * 1.5 + f.lt * 4) * 0.04 * p);
 
         for (const d of f.dots) {
           ctx.fillStyle = `hsl(${f.hue}, 50%, ${d.light}%)`;
@@ -769,7 +775,7 @@
         const p = easeOutCubic((t - g.delay) / 0.8);
         if (p <= 0) continue;
 
-        const sway = Math.sin(t * 1.2 + stem.swayPhase) * stem.swayAmp * g.gt * g.gt;
+        const sway = Math.sin(t * 1.1 + stem.swayPhase) * stem.swayAmp * g.gt * g.gt;
         const twinkle = 0.78 + 0.22 * Math.sin(t * 2.2 + g.phase);
 
         ctx.fillStyle = `rgba(255, 250, 240, ${p * twinkle * 0.9})`;
@@ -783,7 +789,7 @@
         const p = easeOutCubic((t - b.delay) / 0.9);
         if (p <= 0) continue;
 
-        const sway = Math.sin(t * 1.2 + stem.swayPhase) * stem.swayAmp * p;
+        const sway = Math.sin(t * 1.1 + stem.swayPhase) * stem.swayAmp * p;
 
         ctx.save();
         ctx.translate(b.x + sway, b.y);
@@ -802,13 +808,13 @@
         if (p <= 0) continue;
 
         const sway =
-          Math.sin(t * 1.2 + stem.swayPhase) *
+          Math.sin(t * 1.1 + stem.swayPhase) *
           stem.swayAmp *
           easeOutCubic((t - stem.delay) / stem.duration);
 
         ctx.save();
         ctx.translate(l.x + sway, l.y);
-        ctx.rotate(l.rotation + (1 - p) * 0.3 + Math.sin(t * 1.1 + l.rotation) * 0.025);
+        ctx.rotate(l.rotation + (1 - p) * 0.3 + Math.sin(t * 1.0 + l.rotation) * 0.02);
 
         for (const pt of l.points) {
           if (pt.u > p + 0.14) continue;
@@ -831,7 +837,7 @@
       }
 
       ctx.globalAlpha = 1;
-      drawRibbon(t);
+      drawPaperFront(t);
       drawButterflies(t);
 
       rafId = requestAnimationFrame(drawFrame);
