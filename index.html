@@ -1,336 +1,391 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Galaxia y 3 Auroras</title>
+  <title>ASCII Lilies — Bouquet</title>
   <style>
-    html, body {
+    * {
+      box-sizing: border-box;
       margin: 0;
       padding: 0;
+    }
+
+    html, body {
       width: 100%;
       height: 100%;
-      background: #020308;
+      background: #0b0d10;
+      display: grid;
+      place-items: center;
       overflow: hidden;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
+
+    .frame {
+      position: relative;
+      width: min(92vw, 760px);
+      aspect-ratio: 16 / 10;
+      background: #000;
+      border: 1px solid #2b2f36;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.75);
+      overflow: hidden;
+      cursor: pointer;
+    }
+
     canvas {
       display: block;
-      width: 100vw;
-      height: 100vh;
+      width: 100%;
+      height: 100%;
     }
   </style>
 </head>
 <body>
-  <canvas id="scene"></canvas>
+  <div class="frame" title="Haz clic para reiniciar">
+    <canvas id="scene"></canvas>
+  </div>
+
   <script>
-    const canvas = document.getElementById("scene");
-    const ctx = canvas.getContext("2d");
+    const frame = document.querySelector('.frame');
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d');
 
-    let w = 0;
-    let h = 0;
-    let stars = [];
-    let nebulaClouds = [];
+    const GLYPHS = ['.', ':', ';', '+', '*', 'x', '%', '#', '·'];
 
-    function mulberry32(seed) {
-      let a = seed >>> 0;
-      return function () {
-        a |= 0;
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let startTime = 0;
+    let rafId = null;
+
+    let stems = [];
+    let foliage = [];
+    let lilies = [];
+
+    function rand(min, max) {
+      return Math.random() * (max - min) + min;
+    }
+
+    function pick(arr) {
+      return arr[(Math.random() * arr.length) | 0];
+    }
+
+    function clamp01(v) {
+      return Math.max(0, Math.min(1, v));
+    }
+
+    function easeOutCubic(t) {
+      const c = clamp01(t);
+      return 1 - Math.pow(1 - c, 3);
+    }
+
+    function easeOutQuint(t) {
+      const c = clamp01(t);
+      return 1 - Math.pow(1 - c, 5);
+    }
+
+    function quadBezier(p0, p1, p2, t) {
+      const mt = 1 - t;
+      return {
+        x: mt * mt * p0.x + 2 * mt * t * p1.x + t * t * p2.x,
+        y: mt * mt * p0.y + 2 * mt * t * p1.y + t * t * p2.y
       };
     }
 
-    function buildGalaxyField() {
-      const rand = mulberry32(20261222);
-
-      stars = [];
-      const count = Math.min(850, Math.floor((w * h) / 2400));
-      for (let i = 0; i < count; i++) {
-        const bandBias = rand();
-        const u = rand();
-        const bandY = 0.54 - u * 0.40 + (rand() - 0.5) * 0.24;
-        const v = bandBias < 0.45 ? Math.max(0.02, Math.min(0.75, bandY)) : rand() * 0.78;
-        const bright = rand() > 0.965;
-        const tintPick = rand();
-        let color = "225, 238, 255";
-        if (tintPick < 0.22) color = "175, 215, 255";
-        else if (tintPick < 0.40) color = "245, 195, 255";
-        else if (tintPick < 0.52) color = "255, 228, 190";
-
-        stars.push({
-          x: u,
-          y: v,
-          r: bright ? 1.35 + rand() * 1.25 : 0.5 + rand() * 0.95,
-          alpha: bright ? 0.72 + rand() * 0.25 : 0.18 + rand() * 0.42,
-          speed: 0.6 + rand() * 1.6,
-          phase: rand() * Math.PI * 2,
-          color,
-          bright
-        });
-      }
-
-      nebulaClouds = [];
-      const palettes = [
-        "rgba(76, 29, 149, 0.11)",
-        "rgba(30, 64, 175, 0.10)",
-        "rgba(131, 24, 67, 0.08)",
-        "rgba(15, 118, 110, 0.06)"
-      ];
-      for (let i = 0; i < 12; i++) {
-        const u = rand();
-        const bandY = 0.52 - u * 0.34 + (rand() - 0.5) * 0.14;
-        nebulaClouds.push({
-          x: u,
-          y: Math.max(0.08, Math.min(0.66, bandY)),
-          rx: 0.15 + rand() * 0.20,
-          ry: 0.05 + rand() * 0.08,
-          angle: -0.35 + (rand() - 0.5) * 0.35,
-          color: palettes[i % palettes.length]
-        });
-      }
-    }
-
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = window.innerWidth;
-      h = window.innerHeight;
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
+      const rect = frame.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = Math.max(320, rect.width);
+      height = Math.max(200, rect.height);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      buildGalaxyField();
     }
 
-    window.addEventListener("resize", resize);
-    resize();
+    function generateLilyPoints(radius, petals, palette) {
+      const pts = [];
+      for (let p = 0; p < petals; p++) {
+        const angle = (p / petals) * Math.PI * 2 + rand(-0.08, 0.08);
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const count = 95;
 
-    function drawGalaxySky(t) {
-      const sky = ctx.createLinearGradient(0, 0, w * 0.2, h * 0.85);
-      sky.addColorStop(0, "#02030a");
-      sky.addColorStop(0.48, "#060a19");
-      sky.addColorStop(0.82, "#051019");
-      sky.addColorStop(1, "#020408");
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, w, h);
+        for (let i = 0; i < count; i++) {
+          const u = Math.pow(Math.random(), 0.78);
+          const v = (Math.random() - 0.5) * 2;
+          const profile = Math.sin(u * Math.PI) * (1 - u * 0.18);
+          const lx = u * radius;
+          const ly = v * radius * 0.27 * profile;
 
-      ctx.save();
-      ctx.globalCompositeOperation = "screen";
-      for (const c of nebulaClouds) {
-        const driftX = Math.sin(t * 0.05 + c.x * 6) * w * 0.012;
-        ctx.save();
-        ctx.translate(c.x * w + driftX, c.y * h);
-        ctx.rotate(c.angle);
-        ctx.scale(c.rx * w, c.ry * h);
-        const grad = ctx.createRadialGradient(0, 0, 0.05, 0, 0, 1);
-        grad.addColorStop(0, c.color);
-        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(0, 0, 1, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-      ctx.restore();
+          const x = lx * cos - ly * sin;
+          const y = lx * sin + ly * cos;
 
-      for (const s of stars) {
-        const tw = 0.65 + 0.35 * Math.sin(t * s.speed + s.phase);
-        const x = s.x * w;
-        const y = s.y * h;
-        ctx.fillStyle = `rgba(${s.color}, ${s.alpha * tw})`;
-        ctx.beginPath();
-        ctx.arc(x, y, s.r, 0, Math.PI * 2);
-        ctx.fill();
+          let color;
+          if (u < 0.16) {
+            color = `hsl(${rand(78, 96)}, 48%, ${rand(44, 58)}%)`;
+          } else if (palette === 'pink') {
+            const mix = clamp01((u - 0.16) / 0.84);
+            const hue = 342 + rand(-8, 10);
+            const sat = 72 - mix * 22;
+            const light = 64 + mix * 24 + rand(-5, 5);
+            color = `hsl(${hue}, ${sat}%, ${light}%)`;
+          } else if (palette === 'blush') {
+            const hue = 345 + rand(-10, 12);
+            const sat = rand(25, 48);
+            const light = rand(78, 95);
+            color = `hsl(${hue}, ${sat}%, ${light}%)`;
+          } else {
+            const light = rand(84, 98);
+            color = `hsl(350, ${rand(4, 16)}%, ${light}%)`;
+          }
 
-        if (s.bright) {
-          ctx.strokeStyle = `rgba(${s.color}, ${0.24 * tw})`;
-          ctx.lineWidth = 0.8;
-          ctx.beginPath();
-          ctx.moveTo(x - s.r * 3, y);
-          ctx.lineTo(x + s.r * 3, y);
-          ctx.moveTo(x, y - s.r * 3);
-          ctx.lineTo(x, y + s.r * 3);
-          ctx.stroke();
+          pts.push({
+            x,
+            y,
+            u,
+            size: rand(1.1, 2.3),
+            glyph: pick(GLYPHS),
+            asGlyph: Math.random() < 0.42,
+            color
+          });
         }
       }
-    }
 
-    // Cortina de aurora larga hacia arriba con rayos verticales y separación horizontal
-    function drawAuroraCurtain(t, cfg) {
-      const cols = 72;
-      const startX = cfg.xStart * w;
-      const endX = cfg.xEnd * w;
-      const spanX = endX - startX;
-      const baseY = cfg.baseY * h;
-      const rayHeight = cfg.rayHeight * h;
-
-      ctx.save();
-      ctx.globalCompositeOperation = "screen";
-
-      // Resplandor base de la cortina
-      for (let i = 0; i < cols; i++) {
-        const u = i / (cols - 1);
-        const x = startX + u * spanX;
-        const colW = (spanX / cols) * 1.45;
-
-        // Envolvente ancha para que no se corte en seco a los lados
-        const sideMask = Math.pow(Math.sin(u * Math.PI), 0.62);
-        if (sideMask < 0.03) continue;
-
-        const wave =
-          Math.sin(u * cfg.freq + t * cfg.speed + cfg.phase) * 0.65 +
-          Math.cos(u * (cfg.freq * 1.9) - t * cfg.speed * 0.72 + cfg.phase) * 0.35;
-        const bottomY = baseY + wave * h * cfg.amp;
-
-        // Rayos verticales variables a lo largo de la cortina
-        const rayPulse =
-          0.55 +
-          0.30 * Math.sin(u * 26.0 + t * cfg.speed * 1.6 + cfg.phase) +
-          0.15 * Math.cos(u * 47.0 - t * cfg.speed * 1.1);
-        const topY = bottomY - rayHeight * sideMask * (0.65 + 0.55 * rayPulse);
-
-        const grad = ctx.createLinearGradient(x, bottomY, x, topY);
-        grad.addColorStop(0.0, "rgba(0, 0, 0, 0)");
-        grad.addColorStop(0.14, `rgba(${cfg.core}, ${0.82 * sideMask * rayPulse})`);
-        grad.addColorStop(0.45, `rgba(${cfg.mid}, ${0.46 * sideMask * rayPulse})`);
-        grad.addColorStop(0.78, `rgba(${cfg.top}, ${0.18 * sideMask})`);
-        grad.addColorStop(1.0, "rgba(0, 0, 0, 0)");
-
-        ctx.fillStyle = grad;
-        ctx.fillRect(x - colW * 0.5, topY, colW, bottomY - topY + h * 0.08);
+      for (let s = 0; s < 18; s++) {
+        const a = rand(0, Math.PI * 2);
+        const r = rand(1.5, radius * 0.22);
+        pts.push({
+          x: Math.cos(a) * r,
+          y: Math.sin(a) * r,
+          u: 0.08,
+          size: rand(1.2, 2.0),
+          glyph: '*',
+          asGlyph: false,
+          color: Math.random() < 0.65 ? '#f3c33c' : '#ffe68c'
+        });
       }
 
-      // Núcleo brillante ondulado en la parte baja de la cortina
-      ctx.beginPath();
-      for (let i = 0; i <= cols; i++) {
-        const u = i / cols;
-        const x = startX + u * spanX;
-        const sideMask = Math.pow(Math.sin(u * Math.PI), 0.75);
-        const wave =
-          Math.sin(u * cfg.freq + t * cfg.speed + cfg.phase) * 0.65 +
-          Math.cos(u * (cfg.freq * 1.9) - t * cfg.speed * 0.72 + cfg.phase) * 0.35;
-        const y = baseY + wave * h * cfg.amp;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+      return pts;
+    }
+
+    function buildScene() {
+      resize();
+      stems = [];
+      foliage = [];
+      lilies = [];
+
+      const scale = Math.min(width / 700, height / 430);
+      const base = { x: width * 0.5, y: height * 0.96 };
+      const branchCount = 15;
+
+      for (let i = 0; i < branchCount; i++) {
+        const t = i / (branchCount - 1);
+        const side = (t - 0.5) * 2;
+        const absSide = Math.abs(side);
+
+        const reachY = height * rand(0.42, 0.72) * (1 - absSide * 0.24);
+        const p2 = {
+          x: base.x + side * width * rand(0.05, 0.25) + rand(-12, 12) * scale,
+          y: base.y - reachY
+        };
+        const p1 = {
+          x: base.x + side * width * rand(0.015, 0.09),
+          y: base.y - reachY * rand(0.45, 0.68)
+        };
+        const p0 = {
+          x: base.x + side * 5 * scale,
+          y: base.y
+        };
+
+        const delay = rand(0.05, 0.65);
+        const duration = rand(1.3, 2.0);
+
+        const stem = {
+          p0,
+          p1,
+          p2,
+          delay,
+          duration,
+          hue: rand(96, 126),
+          width: rand(1.8, 3.0) * scale,
+          swayAmp: (1.8 + absSide * 3.2) * scale,
+          swayPhase: rand(0, Math.PI * 2)
+        };
+        stems.push(stem);
+
+        const leafClusters = Math.floor(rand(9, 15));
+        for (let k = 0; k < leafClusters; k++) {
+          const lt = rand(0.18, 0.92);
+          const pos = quadBezier(p0, p1, p2, lt);
+          const dir = (k % 2 === 0 ? 1 : -1) * (Math.random() < 0.78 ? 1 : -1);
+          const len = rand(18, 44) * scale * (1.15 - lt * 0.45);
+          const angle = -Math.PI / 2 + dir * rand(0.45, 1.18);
+
+          const dots = [];
+          const count = Math.floor(rand(10, 20));
+          for (let d = 0; d < count; d++) {
+            const u = Math.random();
+            const v = (Math.random() - 0.5) * 2;
+            const envelope = Math.sin(u * Math.PI);
+            dots.push({
+              lx: u * len,
+              ly: v * len * 0.24 * envelope,
+              glyph: pick(GLYPHS),
+              asGlyph: Math.random() < 0.55,
+              r: rand(1.0, 2.1),
+              light: rand(22, 46)
+            });
+          }
+
+          foliage.push({
+            stemIndex: i,
+            lt,
+            x: pos.x,
+            y: pos.y,
+            angle,
+            hue: rand(92, 130),
+            delay: delay + duration * lt * 0.9,
+            duration: rand(0.65, 1.1),
+            dots
+          });
+        }
+
+        const paletteRoll = Math.random();
+        const palette =
+          i % 3 === 1 || paletteRoll < 0.42
+            ? 'pink'
+            : paletteRoll < 0.72
+              ? 'blush'
+              : 'white';
+
+        const radius = rand(22, 40) * scale * (1.08 - absSide * 0.22);
+        const petals = Math.random() < 0.75 ? 6 : 5;
+        const bloomDelay = delay + duration * 0.78;
+
+        lilies.push({
+          stemIndex: i,
+          x: p2.x,
+          y: p2.y,
+          radius,
+          rotation: rand(0, Math.PI * 2),
+          delay: bloomDelay,
+          duration: rand(1.2, 1.9),
+          points: generateLilyPoints(radius, petals, palette)
+        });
       }
-      ctx.strokeStyle = `rgba(${cfg.core}, 0.65)`;
-      ctx.lineWidth = cfg.coreWidth;
-      ctx.lineCap = "round";
-      ctx.filter = "blur(12px)";
-      ctx.stroke();
-
-      ctx.restore();
     }
 
-    function mountainY(u, layer) {
-      const base = layer === 0 ? h * 0.77 : h * 0.84;
-      const p1 = Math.sin(u * (layer === 0 ? 5.2 : 7.8) + layer * 2.1) * h * 0.05;
-      const p2 = Math.cos(u * (layer === 0 ? 13.0 : 19.0) - layer) * h * 0.022;
-      const p3 = Math.abs(Math.sin(u * (layer === 0 ? 3.1 : 4.6) + 0.7)) * h * 0.065;
-      return base - p3 + p1 + p2;
-    }
+    function drawFrame(now) {
+      if (!startTime) startTime = now;
+      const t = (now - startTime) / 1000;
 
-    function drawMountains(t) {
-      const horizonGrad = ctx.createLinearGradient(0, h * 0.62, 0, h * 0.88);
-      horizonGrad.addColorStop(0, "rgba(16, 185, 129, 0)");
-      horizonGrad.addColorStop(0.65, "rgba(20, 184, 166, 0.14)");
-      horizonGrad.addColorStop(1, "rgba(2, 4, 9, 0)");
-      ctx.fillStyle = horizonGrad;
-      ctx.fillRect(0, h * 0.60, w, h * 0.30);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, width, height);
 
-      ctx.beginPath();
-      ctx.moveTo(0, h);
-      for (let i = 0; i <= 120; i++) {
-        const u = i / 120;
-        ctx.lineTo(u * w, mountainY(u, 0));
+      ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (const s of stems) {
+        const progress = easeOutCubic((t - s.delay) / s.duration);
+        if (progress <= 0) continue;
+
+        const sway = Math.sin(t * 1.45 + s.swayPhase) * s.swayAmp * progress;
+        const steps = 36;
+        const maxStep = Math.floor(steps * progress);
+
+        for (let i = 0; i <= maxStep; i++) {
+          const u = i / steps;
+          const pt = quadBezier(s.p0, s.p1, s.p2, u);
+          const x = pt.x + sway * u * u;
+          const y = pt.y;
+
+          ctx.fillStyle = `hsl(${s.hue}, 52%, ${22 + u * 16}%)`;
+          ctx.beginPath();
+          ctx.arc(x, y, s.width * (1 - u * 0.42), 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
-      ctx.lineTo(w, h);
-      ctx.closePath();
-      ctx.fillStyle = "#07111a";
-      ctx.fill();
 
-      ctx.beginPath();
-      ctx.moveTo(0, h);
-      for (let i = 0; i <= 120; i++) {
-        const u = i / 120;
-        ctx.lineTo(u * w, mountainY(u, 1));
+      for (const f of foliage) {
+        const stem = stems[f.stemIndex];
+        const p = easeOutCubic((t - f.delay) / f.duration);
+        if (p <= 0) continue;
+
+        const sway =
+          Math.sin(t * 1.45 + stem.swayPhase) *
+          stem.swayAmp *
+          f.lt *
+          f.lt *
+          easeOutCubic((t - stem.delay) / stem.duration);
+
+        ctx.save();
+        ctx.translate(f.x + sway, f.y);
+        ctx.rotate(f.angle + Math.sin(t * 1.9 + f.lt * 4) * 0.05 * p);
+
+        for (const d of f.dots) {
+          ctx.fillStyle = `hsl(${f.hue}, 54%, ${d.light}%)`;
+          ctx.globalAlpha = p * 0.9;
+          const x = d.lx * p;
+          const y = d.ly * p;
+          if (d.asGlyph) {
+            ctx.fillText(d.glyph, x, y);
+          } else {
+            ctx.beginPath();
+            ctx.arc(x, y, d.r * p, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
       }
-      ctx.lineTo(w, h);
-      ctx.closePath();
-      const mGrad = ctx.createLinearGradient(0, h * 0.75, 0, h);
-      mGrad.addColorStop(0, "#050912");
-      mGrad.addColorStop(1, "#020307");
-      ctx.fillStyle = mGrad;
-      ctx.fill();
 
-      const pulse = 0.65 + 0.35 * Math.sin(t * 1.4);
-      const lights = [0.16, 0.27, 0.41, 0.56, 0.71, 0.84];
-      lights.forEach((u, idx) => {
-        const y = mountainY(u, 1) + h * (0.03 + (idx % 3) * 0.022);
-        ctx.fillStyle = `rgba(255, 206, 135, ${0.42 * pulse})`;
-        ctx.fillRect(u * w, y, 2, 2);
-      });
+      for (const l of lilies) {
+        const stem = stems[l.stemIndex];
+        const p = easeOutQuint((t - l.delay) / l.duration);
+        if (p <= 0) continue;
+
+        const sway =
+          Math.sin(t * 1.45 + stem.swayPhase) *
+          stem.swayAmp *
+          easeOutCubic((t - stem.delay) / stem.duration);
+
+        ctx.save();
+        ctx.translate(l.x + sway, l.y);
+        ctx.rotate(l.rotation + (1 - p) * 0.35 + Math.sin(t * 1.2 + l.rotation) * 0.03);
+
+        for (const pt of l.points) {
+          if (pt.u > p + 0.14) continue;
+          const localEase = easeOutCubic(clamp01((p - pt.u * 0.35) / 0.65));
+          const x = pt.x * localEase;
+          const y = pt.y * localEase;
+
+          ctx.fillStyle = pt.color;
+          ctx.globalAlpha = clamp01(localEase * 1.15);
+
+          if (pt.asGlyph) {
+            ctx.fillText(pt.glyph, x, y);
+          } else {
+            ctx.beginPath();
+            ctx.arc(x, y, pt.size * localEase, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      ctx.globalAlpha = 1;
+      rafId = requestAnimationFrame(drawFrame);
     }
 
-    function render(now) {
-      const t = now * 0.001;
-
-      drawGalaxySky(t);
-
-      // 1. Aurora verde jade (izquierda, cortina larga)
-      drawAuroraCurtain(t, {
-        xStart: -0.05,
-        xEnd: 0.46,
-        baseY: 0.62,
-        rayHeight: 0.52,
-        amp: 0.055,
-        freq: 3.4,
-        speed: 0.42,
-        phase: 0.2,
-        coreWidth: 10,
-        core: "74, 255, 184",
-        mid: "16, 185, 129",
-        top: "6, 95, 70"
-      });
-
-      // 2. Aurora cian/turquesa (centro-atrás, más alta y separada)
-      drawAuroraCurtain(t, {
-        xStart: 0.31,
-        xEnd: 0.71,
-        baseY: 0.50,
-        rayHeight: 0.44,
-        amp: 0.04,
-        freq: 2.8,
-        speed: 0.30,
-        phase: 2.1,
-        coreWidth: 7,
-        core: "103, 232, 249",
-        mid: "20, 184, 166",
-        top: "30, 64, 175"
-      });
-
-      // 3. Aurora violeta/magenta (derecha, cortina larga)
-      drawAuroraCurtain(t, {
-        xStart: 0.56,
-        xEnd: 1.05,
-        baseY: 0.64,
-        rayHeight: 0.50,
-        amp: 0.055,
-        freq: 3.6,
-        speed: 0.36,
-        phase: 4.0,
-        coreWidth: 10,
-        core: "244, 114, 182",
-        mid: "168, 85, 247",
-        top: "88, 28, 135"
-      });
-
-      drawMountains(t);
-
-      requestAnimationFrame(render);
+    function restart() {
+      if (rafId) cancelAnimationFrame(rafId);
+      startTime = 0;
+      buildScene();
+      rafId = requestAnimationFrame(drawFrame);
     }
 
-    requestAnimationFrame(render);
+    window.addEventListener('resize', restart);
+    frame.addEventListener('click', restart);
+    restart();
   </script>
 </body>
 </html>
